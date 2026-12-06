@@ -188,7 +188,7 @@ fun TiendaApp(ctx: Context) {
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("kg") }
-    val categories = listOf("Abarrotes","Bebidas","Lácteos","Limpieza","Snacks","Frutas y verduras","Otros")
+    val categories = listOf("Abarrotes","Arroz y menestras","Aceites y condimentos","Enlatados","Bebidas","Lácteos","Panadería","Galletas y bocaditos","Dulces y golosinas","Frutas","Verduras","Limpieza","Higiene personal","Mascotas","Otros")
     var category by remember { mutableStateOf("Abarrotes") }
     var searchText by remember { mutableStateOf("") }
     var filterCategory by remember { mutableStateOf("Todas") }
@@ -356,9 +356,61 @@ fun TiendaApp(ctx: Context) {
             ) {
                 when(page) {
                     0 -> {
-                        SectionBanner("ARTÍCULOS", "Gestiona tu inventario", androidx.compose.ui.graphics.Color(0xFFFFC928), "◆")
-                        Text(if(editId==null) "Agregar artículo" else "Editar artículo",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        OutlinedTextField(name,{name=it},label={Text("Nombre")},modifier=Modifier.fillMaxWidth())
+                        Card(colors=CardDefaults.cardColors(containerColor=panel), modifier=Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(horizontal=14.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                                Text("ARTÍCULOS",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Black,color=miningYellow)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Registra productos y precios",style=MaterialTheme.typography.labelSmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                            }
+                        }
+                        Text(if(editId==null) "Agregar artículo" else "Editar artículo",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                        val catalogItems = listOf(
+                            Triple("Arroz","Abarrotes","kg"), Triple("Azúcar","Abarrotes","kg"), Triple("Fideos","Abarrotes","kg"),
+                            Triple("Harina","Abarrotes","kg"), Triple("Avena","Abarrotes","bolsa"), Triple("Quinua","Abarrotes","kg"),
+                            Triple("Lentejas","Arroz y menestras","kg"), Triple("Frejol","Arroz y menestras","kg"), Triple("Arveja seca","Arroz y menestras","kg"),
+                            Triple("Pallares","Arroz y menestras","kg"), Triple("Garbanzos","Arroz y menestras","kg"), Triple("Maíz cancha","Arroz y menestras","kg"),
+                            Triple("Aceite vegetal","Aceites y condimentos","botella"), Triple("Sal","Aceites y condimentos","bolsa"), Triple("Vinagre","Aceites y condimentos","botella"),
+                            Triple("Mayonesa","Aceites y condimentos","frasco"), Triple("Kétchup","Aceites y condimentos","frasco"), Triple("Ají molido","Aceites y condimentos","bolsa"),
+                            Triple("Atún","Enlatados","lata"), Triple("Sardina","Enlatados","lata"), Triple("Leche evaporada","Enlatados","lata"),
+                            Triple("Gaseosa","Bebidas","botella"), Triple("Agua mineral","Bebidas","botella"), Triple("Jugo","Bebidas","caja"),
+                            Triple("Refresco en polvo","Bebidas","sobre"), Triple("Bebida energizante","Bebidas","lata"), Triple("Cerveza sin alcohol","Bebidas","botella"),
+                            Triple("Leche","Lácteos","litro"), Triple("Yogur","Lácteos","botella"), Triple("Queso","Lácteos","kg"),
+                            Triple("Mantequilla","Lácteos","unidad"), Triple("Margarina","Lácteos","unidad"), Triple("Manjar blanco","Lácteos","frasco"),
+                            Triple("Pan francés","Panadería","unidad"), Triple("Pan de molde","Panadería","bolsa"), Triple("Bizcocho","Panadería","unidad"),
+                            Triple("Galletas","Galletas y bocaditos","paquete"), Triple("Wafer","Galletas y bocaditos","paquete"), Triple("Chizitos","Galletas y bocaditos","bolsa"),
+                            Triple("Papas fritas","Galletas y bocaditos","bolsa"), Triple(" cancha serrana","Galletas y bocaditos","bolsa"), Triple("Maní","Galletas y bocaditos","bolsa"),
+                            Triple("Caramelos","Dulces y golosinas","unidad"), Triple("Chupetín","Dulces y golosinas","unidad"), Triple("Chocolates","Dulces y golosinas","unidad"),
+                            Triple("Chicles","Dulces y golosinas","unidad"), Triple("Gomitas","Dulces y golosinas","bolsa"), Triple("Toffees","Dulces y golosinas","unidad"),
+                            Triple("Manzana","Frutas","kg"), Triple("Plátano","Frutas","kg"), Triple("Naranja","Frutas","kg"),
+                            Triple("Mandarina","Frutas","kg"), Triple("Papaya","Frutas","kg"), Triple("Limón","Frutas","kg"),
+                            Triple("Palta","Frutas","kg"), Triple("Uva","Frutas","kg"), Triple("Piña","Frutas","unidad"),
+                            Triple("Papa","Verduras","kg"), Triple("Cebolla","Verduras","kg"), Triple("Tomate","Verduras","kg"),
+                            Triple("Zanahoria","Verduras","kg"), Triple("Lechuga","Verduras","unidad"), Triple("Ajo","Verduras","kg"),
+                            Triple("Ají","Verduras","kg"), Triple("Pepino","Verduras","kg"), Triple("Yuca","Verduras","kg"),
+                            Triple("Detergente","Limpieza","bolsa"), Triple("Lejía","Limpieza","botella"), Triple("Jabón para ropa","Limpieza","unidad"),
+                            Triple("Lavavajilla","Limpieza","botella"), Triple("Desinfectante","Limpieza","botella"), Triple("Escoba","Limpieza","unidad"),
+                            Triple("Papel higiénico","Higiene personal","paquete"), Triple("Jabón de baño","Higiene personal","unidad"), Triple("Shampoo","Higiene personal","botella"),
+                            Triple("Pasta dental","Higiene personal","unidad"), Triple("Desodorante","Higiene personal","unidad"), Triple("Toallas higiénicas","Higiene personal","paquete"),
+                            Triple("Comida para perro","Mascotas","bolsa"), Triple("Comida para gato","Mascotas","bolsa")
+                        )
+                        var catalogSearch by remember { mutableStateOf("") }
+                        var catalogExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(catalogExpanded,{catalogExpanded=!catalogExpanded}) {
+                            OutlinedTextField(catalogSearch,{catalogSearch=it;catalogExpanded=true},label={Text("Buscar producto en la lista")},placeholder={Text("Ej. arroz, gaseosa, papa...")},singleLine=true,modifier=Modifier.menuAnchor().fillMaxWidth(),trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=catalogExpanded)})
+                            ExposedDropdownMenu(catalogExpanded,{catalogExpanded=false}) {
+                                catalogItems.filter { catalogSearch.isBlank() || it.first.contains(catalogSearch,true) || it.second.contains(catalogSearch,true) }.forEach { item ->
+                                    DropdownMenuItem(text={Text("${item.first} · ${item.second}")},onClick={
+                                        name=item.first
+                                        category=item.second
+                                        unit=item.third
+                                        catalogSearch=item.first
+                                        catalogExpanded=false
+                                    })
+                                }
+                            }
+                        }
+                        Text("Elige un producto de la lista o escribe uno nuevo. El precio siempre lo ingresas tú.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                        OutlinedTextField(name,{name=it},label={Text("Nombre del artículo")},modifier=Modifier.fillMaxWidth())
                         OutlinedTextField(price,{price=it},label={Text("Precio en soles")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
