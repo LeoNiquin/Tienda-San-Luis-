@@ -178,6 +178,7 @@ fun TiendaApp(ctx: Context) {
     var customerFormName by remember { mutableStateOf("") }
         var customerSearch by remember { mutableStateOf("") }
     var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
+    var cancelAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(readProducts()) }
     var sales by remember { mutableStateOf(readSales()) }
@@ -517,7 +518,10 @@ fun TiendaApp(ctx: Context) {
                                         Text("Debe: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
                                         c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
                                         c.payments.forEachIndexed { index,p -> Text("Abono ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar pago o abono") }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            Button(onClick={tapSound();paymentAccount=c;paymentAmount=""},modifier=Modifier.weight(1f)) { Text("Abonar") }
+                                            OutlinedButton(onClick={tapSound();cancelAccount=c},modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("Cancelar deuda") }
+                                        }
                                         if(c.phoneNumber.isNotBlank()) OutlinedButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
                                     }
                                 }
@@ -540,6 +544,27 @@ fun TiendaApp(ctx: Context) {
                                 }
                             }
                             if(credits.isEmpty()) item { Text("Todavía no hay fiados registrados.") }
+                        }
+                        if(cancelAccount!=null) {
+                            val current=cancelAccount!!
+                            AlertDialog(
+                                onDismissRequest={cancelAccount=null},
+                                title={Text("¿Cancelar toda la deuda?")},
+                                text={Text("Se registrará un pago por ${cash(current.balance)} para ${current.customerName}. El saldo quedará en S/ 0.00 y la cuenta pasará al historial de fiados cancelados.")},
+                                confirmButton={TextButton(onClick={
+                                    val latest=credits.firstOrNull { it.id==current.id }
+                                    if(latest!=null && latest.balance>0.009) {
+                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
+                                        val amount=latest.balance
+                                        storeCredits(credits.map { if(it.id==latest.id) it.copy(paid=it.paid+amount,balance=0.0,payments=it.payments+CreditPayment(date,amount),cancelledAt=date) else it })
+                                        notice="Deuda de ${latest.customerName} cancelada. Saldo: S/ 0.00"
+                                        if(latest.phoneNumber.isNotBlank()) sendWhatsApp(latest.phoneNumber,receiptText(date,latest.customerName,latest.lines,latest.total,"CANCELADO",latest.paid+amount,0.0))
+                                        successSound()
+                                    } else notice="Esta deuda ya está cancelada"
+                                    cancelAccount=null
+                                }) { Text("Confirmar pago total",color=MaterialTheme.colorScheme.error) }},
+                                dismissButton={TextButton(onClick={cancelAccount=null}) { Text("Volver") }}
+                            )
                         }
                         if(paymentAccount!=null) {
                             AlertDialog(
