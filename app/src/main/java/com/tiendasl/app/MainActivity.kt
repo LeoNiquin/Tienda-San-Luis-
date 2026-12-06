@@ -181,6 +181,7 @@ fun TiendaApp(ctx: Context) {
         var customerSearch by remember { mutableStateOf("") }
     var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var cancelAccount by remember { mutableStateOf<CreditAccount?>(null) }
+    var deleteAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(readProducts()) }
     var sales by remember { mutableStateOf(readSales()) }
@@ -525,66 +526,65 @@ fun TiendaApp(ctx: Context) {
                     }
                     3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
                     4 -> {
-                        SectionBanner("FIADOS Y CUENTAS POR COBRAR","Controla deudas y abonos de tus clientes",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
-                        Text("CLIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                        OutlinedTextField(customerFormName,{customerFormName=it},label={Text("Nombre y apellido del cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                                        Button(onClick={
-                            val cleanName=customerFormName.trim()
-                            if(cleanName.split(Regex("\\s+")).size < 2) notice="Escribe nombre y apellido del cliente"
-                            else {
-                                val existing=customers.firstOrNull { c -> c.name.trim().equals(cleanName,ignoreCase=true) }
-                                val updated=if(existing!=null) customers else listOf(Customer(System.currentTimeMillis(),cleanName))+customers
-                                storeCustomers(updated)
-                                notice="Cliente guardado"
-                                customerFormName=""
-                            }
-                        },modifier=Modifier.fillMaxWidth()) { Text("Guardar cliente") }
-                        OutlinedTextField(customerSearch,{customerSearch=it},label={Text("Buscar cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                        LazyColumn(Modifier.heightIn(max=230.dp)) {
-                            items(customers.filter { it.name.contains(customerSearch,true) },key={it.id}) { c ->
-                                ListItem(headlineContent={Text(c.name,fontWeight=FontWeight.Bold)},)
-                                HorizontalDivider()
-                            }
-                            if(customers.isEmpty()) item { Text("Aún no registras clientes.") }
-                        }
-                        HorizontalDivider()
-                        Text("Saldo pendiente: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
-                        Text("Clientes con deuda: ${credits.count { it.balance > 0.009 }}")
-                        Text("Cada compra fiada conserva su precio del día. Si cambias el precio de un artículo, solo se aplicará a los nuevos fiados; las compras anteriores no se modifican.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFCBD0D5))
-                        LazyColumn(Modifier.weight(1f)) {
-                            item { Text("FIADOS PENDIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
-                            items(credits.filter { it.balance > 0.009 },key={it.id}) { c ->
-                                Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
-                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                                        Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                        Text("PENDIENTE",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
-                                        Text("Fecha: ${c.date} · Total: ${cash(c.total)}")
-                                        Text("Abonado: ${cash(c.paid)}",color=androidx.compose.ui.graphics.Color(0xFF34D399))
-                                        Text("Debe: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
-                                        c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
-                                        c.payments.forEachIndexed { index,p -> Text("Abono ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                            Button(onClick={tapSound();paymentAccount=c;paymentAmount=""},modifier=Modifier.weight(1f)) { Text("Abonar") }
-                                            OutlinedButton(onClick={tapSound();cancelAccount=c},modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("Cancelar deuda") }
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            item {
+                                SectionBanner("FIADOS Y CUENTAS POR COBRAR","Abona, cobra o elimina una deuda",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
+                                Text("CLIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                    OutlinedTextField(customerFormName,{customerFormName=it},label={Text("Nombre y apellido")},modifier=Modifier.weight(1f),singleLine=true)
+                                    Button(onClick={
+                                        val cleanName=customerFormName.trim()
+                                        if(cleanName.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido del cliente"
+                                        else {
+                                            if(customers.none { it.name.trim().equals(cleanName,ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),cleanName))+customers)
+                                            notice="Cliente guardado";customerFormName=""
                                         }
-                                        if(c.phoneNumber.isNotBlank()) OutlinedButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
+                                    },contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp)) { Text("GUARDAR") }
+                                }
+                                OutlinedTextField(customerSearch,{customerSearch=it},label={Text("Buscar cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                                Column {
+                                    customers.filter { it.name.contains(customerSearch,true) }.take(5).forEach { c ->
+                                        val due=credits.filter { it.customerName.trim().equals(c.name.trim(),true) && it.balance>0.009 }.sumOf { it.balance }
+                                        TextButton(onClick={customerName=c.name;page=2},modifier=Modifier.fillMaxWidth()) {
+                                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                                Text(c.name,fontWeight=FontWeight.SemiBold)
+                                                Text(if(due>0.009) "Debe ${cash(due)}" else "Sin deuda",color=if(due>0.009) androidx.compose.ui.graphics.Color(0xFFFFB74D) else androidx.compose.ui.graphics.Color(0xFF34D399))
+                                            }
+                                        }
+                                    }
+                                }
+                                HorizontalDivider()
+                                Text("SALDO PENDIENTE: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
+                                Text("Clientes con deuda: ${credits.filter { it.balance>0.009 }.map { it.customerName.trim().lowercase() }.distinct().size}")
+                                Text("FIADOS PENDIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
+                            }
+                            items(credits.filter { it.balance>0.009 },key={it.id}) { c ->
+                                Animated3DCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                        Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                                        Text("DEBE: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D),style=MaterialTheme.typography.titleMedium)
+                                        Text("Fecha: ${c.date} · Total: ${cash(c.total)} · Abonado: ${cash(c.paid)}",style=MaterialTheme.typography.bodySmall)
+                                        c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}",style=MaterialTheme.typography.bodySmall) }
+                                        c.payments.forEachIndexed { index,p -> Text("Abono ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                            Button(onClick={tapSound();paymentAccount=c;paymentAmount=""},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("ABONAR") }
+                                            OutlinedButton(onClick={tapSound();cancelAccount=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("PAGAR TODO") }
+                                            OutlinedButton(onClick={tapSound();deleteAccount=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("BORRAR") }
+                                        }
+                                        if(c.phoneNumber.isNotBlank()) TextButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
                                     }
                                 }
                             }
-                            if(credits.none { it.balance > 0.009 }) item { Text("No hay deudas pendientes.") }
-                            item { HorizontalDivider(); Text("FIADOS CANCELADOS · HISTORIAL",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
-                            items(credits.filter { it.balance <= 0.009 },key={it.id}) { c ->
-                                Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
+                            if(credits.none { it.balance>0.009 }) item { Text("No hay deudas pendientes.",color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                            item { HorizontalDivider();Text("FIADOS CANCELADOS · HISTORIAL",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                            items(credits.filter { it.balance<=0.009 },key={it.id}) { c ->
+                                Animated3DCard(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                         Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                        Text("CANCELADO",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
-                                        Text("Fecha del fiado: ${c.date}")
-                                        Text("Cancelado: ${c.cancelledAt.ifBlank { c.date }}")
-                                        Text("Total: ${cash(c.total)} · Pagado: ${cash(c.paid)}")
-                                        Text("Saldo: ${cash(0.0)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
-                                        c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
+                                        Text("CANCELADO · SALDO ${cash(0.0)}",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        Text("Fecha: ${c.date} · Total: ${cash(c.total)} · Pagado: ${cash(c.paid)}",style=MaterialTheme.typography.bodySmall)
                                         c.payments.forEachIndexed { index,p -> Text("Pago ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        if(c.phoneNumber.isNotBlank()) OutlinedButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"CANCELADO",c.paid,0.0))},modifier=Modifier.fillMaxWidth()) { Text("Enviar boleta cancelada por WhatsApp") }
+                                        TextButton(onClick={deleteAccount=c},modifier=Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Eliminar del historial",color=MaterialTheme.colorScheme.error) }
                                     }
                                 }
                             }
@@ -592,46 +592,49 @@ fun TiendaApp(ctx: Context) {
                         }
                         if(cancelAccount!=null) {
                             val current=cancelAccount!!
-                            AlertDialog(
-                                onDismissRequest={cancelAccount=null},
-                                title={Text("¿Cancelar toda la deuda?")},
-                                text={Text("Se registrará un pago por ${cash(current.balance)} para ${current.customerName}. El saldo quedará en S/ 0.00 y la cuenta pasará al historial de fiados cancelados.")},
+                            AlertDialog(onDismissRequest={cancelAccount=null},title={Text("¿Pagar toda la deuda?")},
+                                text={Text("Se registrará un pago por ${cash(current.balance)} para ${current.customerName}. El saldo quedará en S/ 0.00 y la cuenta pasará al historial de cancelados.")},
                                 confirmButton={TextButton(onClick={
                                     val latest=credits.firstOrNull { it.id==current.id }
                                     if(latest!=null && latest.balance>0.009) {
-                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                        val amount=latest.balance
+                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val amount=latest.balance
                                         storeCredits(credits.map { if(it.id==latest.id) it.copy(paid=it.paid+amount,balance=0.0,payments=it.payments+CreditPayment(date,amount),cancelledAt=date) else it })
-                                        notice="Deuda de ${latest.customerName} cancelada. Saldo: S/ 0.00"
+                                        notice="Pago completo registrado. ${latest.customerName}: S/ 0.00"
                                         if(latest.phoneNumber.isNotBlank()) sendWhatsApp(latest.phoneNumber,receiptText(date,latest.customerName,latest.lines,latest.total,"CANCELADO",latest.paid+amount,0.0))
                                         successSound()
                                     } else notice="Esta deuda ya está cancelada"
                                     cancelAccount=null
-                                }) { Text("Confirmar pago total",color=MaterialTheme.colorScheme.error) }},
-                                dismissButton={TextButton(onClick={cancelAccount=null}) { Text("Volver") }}
-                            )
+                                }) { Text("Confirmar pago total") }},
+                                dismissButton={TextButton(onClick={cancelAccount=null}) { Text("Volver") }})
+                        }
+                        if(deleteAccount!=null) {
+                            val current=deleteAccount!!
+                            AlertDialog(onDismissRequest={deleteAccount=null},title={Text("¿Eliminar este fiado?")},
+                                text={Text("Se eliminará la cuenta de ${current.customerName} por ${cash(current.total)}. Esto NO registra un pago. Úsalo solo si el fiado se ingresó por error.")},
+                                confirmButton={TextButton(onClick={storeCredits(credits.filterNot { it.id==current.id });notice="Fiado eliminado";deleteAccount=null;successSound()}) { Text("Sí, eliminar",color=MaterialTheme.colorScheme.error) }},
+                                dismissButton={TextButton(onClick={deleteAccount=null}) { Text("Volver") }})
                         }
                         if(paymentAccount!=null) {
-                            AlertDialog(
-                                onDismissRequest={paymentAccount=null},
-                                title={Text("Registrar abono — ${paymentAccount!!.customerName}")},
+                            val current=paymentAccount!!
+                            AlertDialog(onDismissRequest={paymentAccount=null},title={Text("Registrar abono — ${current.customerName}")},
                                 text={Column {
-                                    Text("Saldo pendiente: ${cash(paymentAccount!!.balance)}")
+                                    Text("Saldo pendiente: ${cash(current.balance)}")
                                     OutlinedTextField(paymentAmount,{paymentAmount=it},label={Text("Monto del abono (S/)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
                                 }},
                                 confirmButton={TextButton(onClick={
-                                    val amount=paymentAmount.replace(",",".").toDoubleOrNull()
-                                    val current=paymentAccount
+                                    val amount=paymentAmount.replace(",",".").toDoubleOrNull();val latest=credits.firstOrNull { it.id==current.id }
                                     if(amount==null || amount<=0) notice="Ingresa un abono válido"
-                                    else if(current!=null && amount>current.balance+0.001) notice="El abono supera la deuda pendiente"
-                                    else if(current!=null) {
-                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                        storeCredits(credits.map { if(it.id==current.id) { val newBalance=(it.balance-amount).coerceAtLeast(0.0); it.copy(paid=it.paid+amount,balance=newBalance,payments=it.payments+CreditPayment(date,amount),cancelledAt=if(newBalance<=0.009) date else "") } else it })
-                                        notice="Abono registrado correctamente";paymentAccount=null
+                                    else if(latest==null || latest.balance<=0.009) notice="Esta deuda ya no está pendiente"
+                                    else if(amount>latest.balance+0.001) notice="El abono supera la deuda pendiente"
+                                    else {
+                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val newBalance=(latest.balance-amount).coerceAtLeast(0.0)
+                                        storeCredits(credits.map { if(it.id==latest.id) it.copy(paid=it.paid+amount,balance=newBalance,payments=it.payments+CreditPayment(date,amount),cancelledAt=if(newBalance<=0.009) date else "") else it })
+                                        notice=if(newBalance<=0.009) "¡Deuda pagada! Saldo: S/ 0.00" else "Abono registrado. Nuevo saldo: ${cash(newBalance)}"
+                                        if(latest.phoneNumber.isNotBlank()) sendWhatsApp(latest.phoneNumber,receiptText(date,latest.customerName,latest.lines,latest.total,if(newBalance<=0.009) "CANCELADO" else "ABONO REGISTRADO",latest.paid+amount,newBalance))
+                                        paymentAccount=null;successSound()
                                     }
                                 }) { Text("Guardar abono") }},
-                                dismissButton={TextButton(onClick={paymentAccount=null}) { Text("Cancelar") }}
-                            )
+                                dismissButton={TextButton(onClick={paymentAccount=null}) { Text("Cancelar") }})
                         }
                     }
                     5 -> {
