@@ -254,6 +254,17 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         .put("credits", JSONArray(prefs.getString("credits", "[]")))
         .put("customers", JSONArray(prefs.getString("customers", "[]")))
 
+    // El carrito solo puede contener artículos que existan en el catálogo vigente.
+    // También se limpia el artículo seleccionado cuando la nube elimina o reemplaza el catálogo.
+    fun reconcileCartWithProducts(currentProducts: List<Product>) {
+        cart = cart.mapNotNull { line ->
+            val current = line.productId?.let { id -> currentProducts.firstOrNull { it.id == id } }
+            if (current == null) null
+            else line.copy(name = current.name, unit = current.unit, price = current.price)
+        }
+        chosen = chosen?.let { selected -> currentProducts.firstOrNull { it.id == selected.id } }
+    }
+
     fun applyCloudSnapshot(payload: JSONObject, revision: Long) {
         val editor = prefs.edit()
         listOf("products", "sales", "credits", "customers").forEach { key ->
@@ -270,6 +281,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         cloudSnapshotConflict = false
         prefs.edit().putBoolean("cloud_snapshot_conflict", false).commit()
         products = readProducts()
+        reconcileCartWithProducts(products)
         sales = readSales()
         credits = readCredits()
         customers = readCustomers()
@@ -395,14 +407,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
 
     fun storeProducts(v: List<Product>) {
         products=v
-        // Solo se actualiza el carrito abierto. Ventas y fiados guardados son
-        // comprobantes históricos: sus nombres, unidades y precios no se recalculan.
-        cart=cart.mapNotNull { line ->
-            val current=line.productId?.let { id -> v.firstOrNull { it.id==id } }
-            if(line.productId!=null && current==null) null
-            else if(current!=null) line.copy(name=current.name,unit=current.unit,price=current.price)
-            else line
-        }
+        // Mantiene catálogo, selección y carrito siempre sincronizados.
+        // Las ventas y fiados históricos no se modifican.
+        reconcileCartWithProducts(v)
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
         writeAutomaticBackup()
         enqueueCloudSnapshot()
@@ -791,7 +798,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 val previewQty=qty.replace(",",".").toDoubleOrNull()
                                 Text(if(chosen!=null && previewQty!=null && previewQty>0) "Importe: ${cash(chosen!!.price*previewQty)}" else "Selecciona artículo y cantidad",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||!q.isFinite()||q<=0) notice="Elige un producto e ingresa una cantidad mayor que cero y válida." else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="0"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
+                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||!q.isFinite()||q<=0) notice="Elige un producto e ingresa una cantidad mayor que cero y válida." else {val latest=products.firstOrNull { it.id==p.id };if(latest==null){chosen=null;notice="Ese artículo ya no está en el catálogo. Actualiza la lista y vuelve a elegir."}else{cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="0"}}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             if(cart.isEmpty()) {
