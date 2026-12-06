@@ -1,0 +1,140 @@
+package com.tiendasl.app
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class Product(val id: Long, val name: String, val price: Double, val unit: String)
+data class Line(val name: String, val unit: String, val price: Double, val qty: Double) { val subtotal get() = price * qty }
+data class Sale(val date: String, val lines: List<Line>, val total: Double)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { TiendaApp(this) }
+    }
+}
+
+private fun cash(v: Double) = "S/ " + String.format(Locale.US, "%.2f", v)
+private fun num(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.3f", v).trimEnd('0').trimEnd('.')
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TiendaApp(ctx: Context) {
+    val prefs = remember { ctx.getSharedPreferences("tienda_san_luis", Context.MODE_PRIVATE) }
+    fun readProducts(): List<Product> = runCatching {
+        val a = JSONArray(prefs.getString("products", "[]"))
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Product(it.getLong("id"), it.getString("name"), it.getDouble("price"), it.getString("unit")) } }
+    }.getOrDefault(emptyList())
+    fun readSales(): List<Sale> = runCatching {
+        val a = JSONArray(prefs.getString("sales", "[]"))
+        (0 until a.length()).map { i ->
+            val o=a.getJSONObject(i); val ls=o.getJSONArray("lines")
+            val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
+            Sale(o.getString("date"),lines,o.getDouble("total"))
+        }
+    }.getOrDefault(emptyList())
+    var products by remember { mutableStateOf(readProducts()) }
+    var sales by remember { mutableStateOf(readSales()) }
+    var page by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("kg") }
+    var editId by remember { mutableStateOf<Long?>(null) }
+    var chosen by remember { mutableStateOf<Product?>(null) }
+    var qty by remember { mutableStateOf("1") }
+    var cart by remember { mutableStateOf(listOf<Line>()) }
+    var received by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
+    val total=cart.sumOf { it.subtotal }
+
+    fun storeProducts(v: List<Product>) { products=v; prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit)) } }.toString()).apply() }
+    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
+
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val root=JSONObject().put("products",JSONArray(prefs.getString("products","[]"))).put("sales",JSONArray(prefs.getString("sales","[]")))
+            ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(root.toString(2)) }
+            notice="Respaldo exportado"
+        }.onFailure { notice="Error al exportar: ${it.message}" }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val root=ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { JSONObject(it.readText()) }
+            val pa=root.getJSONArray("products"); val sa=root.optJSONArray("sales") ?: JSONArray()
+            val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit")) } }
+            storeProducts(parsed)
+            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total")) } }
+            storeSales(restored); notice="Importados ${parsed.size} artículos"
+        }.onFailure { notice="Archivo inválido: ${it.message}" }
+    }
+
+    MaterialTheme(colorScheme=lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF252A31),secondary=androidx.compose.ui.graphics.Color(0xFFFFD21F))) {
+        Scaffold(topBar={ TopAppBar(title={ Column { Text("TIENDA SAN LUIS",fontWeight=FontWeight.Black); Text("Control local de tu tienda",style=MaterialTheme.typography.labelSmall) } }, colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color(0xFFFFD21F))) },
+            bottomBar={ NavigationBar { listOf("Artículos","Precios","Calculadora","Ventas","Respaldo").forEachIndexed { i,t -> NavigationBarItem(selected=page==i,onClick={page=i},icon={},label={Text(t)}) } } }) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).padding(14.dp)) {
+                when(page) {
+                    0 -> {
+                        Text(if(editId==null) "Agregar artículo" else "Editar artículo",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        OutlinedTextField(name,{name=it},label={Text("Nombre")},modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(price,{price=it},label={Text("Precio en soles")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        var expanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
+                            OutlinedTextField(unit,{},readOnly=true,label={Text("Unidad / presentación")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(expanded,{expanded=false}) { listOf("kg","g","unidad","bolsa","botella","paquete","litro","4 kg","docena").forEach { u -> DropdownMenuItem(text={Text(u)},onClick={unit=u;expanded=false}) } }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(onClick={
+                                val p=price.replace(",",".").toDoubleOrNull()
+                                if(name.isBlank()||p==null||p<0) notice="Completa nombre y precio válido"
+                                else { val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit) else products.map { if(it.id==id) Product(id,name.trim(),p,unit) else it }); name="";price="";unit="kg";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
+                            }) { Text(if(editId==null) "Guardar artículo" else "Actualizar precio") }
+                            OutlinedButton(onClick={name="";price="";unit="kg";editId=null}) { Text("Limpiar") }
+                        }
+                        Text("Registrados: ${products.size}",fontWeight=FontWeight.Bold)
+                        LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${cash(p.price)} / ${p.unit}")},trailingContent={TextButton(onClick={editId=p.id;name=p.name;price=num(p.price);unit=p.unit}){Text("Editar")}}); HorizontalDivider() } }
+                    }
+                    1 -> { Text("Lista de precios",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("Por ${p.unit}")},trailingContent={Text(cash(p.price),fontWeight=FontWeight.Bold)}); HorizontalDivider() } } }
+                    2 -> {
+                        Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        var expanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
+                            OutlinedTextField(chosen?.let { "${it.name} — ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)} / ${it.unit}" } ?: "Elegir producto",{},readOnly=true,modifier=Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(expanded,{expanded=false}) { products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;expanded=false}) } }
+                        }
+                        OutlinedTextField(qty,{qty=it},label={Text("Cantidad: 1, 0.5 (medio), 0.25 (cuarto)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        Button(onClick={ val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
+                        LazyColumn(Modifier.weight(1f)) { items(cart) { l -> ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)}) } } 
+                        Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
+                        OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        received.replace(",",".").toDoubleOrNull()?.let { Text(if(it>=total) "Vuelto: ${cash(it-total)}" else "Falta: ${cash(total-it)}") }
+                        Button(onClick={if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total))+sales);cart=emptyList();received="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
+                        TextButton(onClick={cart=emptyList();received=""}) { Text("Vaciar compra") }
+                    }
+                    3 -> { Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
+                    4 -> { Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
+                }
+                if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
