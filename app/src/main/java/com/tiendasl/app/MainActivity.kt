@@ -24,7 +24,7 @@ import java.util.Date
 import java.util.Locale
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String)
-data class Line(val name: String, val unit: String, val price: Double, val qty: Double) { val subtotal get() = price * qty }
+data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double)
 
 class MainActivity : ComponentActivity() {
@@ -67,7 +67,7 @@ fun TiendaApp(ctx: Context) {
     var notice by remember { mutableStateOf("") }
     val total=cart.sumOf { it.subtotal }
 
-    fun storeProducts(v: List<Product>) { products=v; prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit)) } }.toString()).apply() }
+    fun storeProducts(v: List<Product>) {\n        products=v\n        // Mantiene sincronizados los artículos que ya están en la compra abierta.\n        cart=cart.mapNotNull { line ->\n            val current=line.productId?.let { id -> v.firstOrNull { it.id==id } }\n            if(line.productId!=null && current==null) null\n            else if(current!=null) line.copy(name=current.name,unit=current.unit,price=current.price)\n            else line\n        }\n        prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit)) } }.toString()).apply()\n    }
     fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
@@ -111,7 +111,7 @@ fun TiendaApp(ctx: Context) {
                             OutlinedButton(onClick={name="";price="";unit="kg";editId=null}) { Text("Limpiar") }
                         }
                         Text("Registrados: ${products.size}",fontWeight=FontWeight.Bold)
-                        LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${cash(p.price)} / ${p.unit}")},trailingContent={TextButton(onClick={editId=p.id;name=p.name;price=num(p.price);unit=p.unit}){Text("Editar")}}); HorizontalDivider() } }
+                        LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${cash(p.price)} / ${p.unit}")},trailingContent={Row { TextButton(onClick={editId=p.id;name=p.name;price=num(p.price);unit=p.unit}){Text("Editar")}; TextButton(onClick={storeProducts(products.filterNot { it.id==p.id }); if(editId==p.id){editId=null;name="";price=""};notice="Artículo eliminado") { Text("Eliminar",color=MaterialTheme.colorScheme.error) } }}); HorizontalDivider() } }
                     }
                     1 -> { Text("Lista de precios",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("Por ${p.unit}")},trailingContent={Text(cash(p.price),fontWeight=FontWeight.Bold)}); HorizontalDivider() } } }
                     2 -> {
@@ -122,7 +122,7 @@ fun TiendaApp(ctx: Context) {
                             ExposedDropdownMenu(expanded,{expanded=false}) { products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;expanded=false}) } }
                         }
                         OutlinedTextField(qty,{qty=it},label={Text("Cantidad: 1, 0.5 (medio), 0.25 (cuarto)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
-                        Button(onClick={ val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
+                        Button(onClick={ val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
                         LazyColumn(Modifier.weight(1f)) { items(cart) { l -> ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)}) } } 
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
                         OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
