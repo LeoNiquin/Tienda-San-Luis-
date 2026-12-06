@@ -48,7 +48,7 @@ import kotlinx.coroutines.delay
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Customer(val id: Long, val name: String)
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
-data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "")
+data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "", val id: Long = System.currentTimeMillis(), val voidedAt: String = "", val voidReason: String = "")
 data class CreditPayment(val date: String, val amount: Double)
 data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "", val creditSales: List<CreditPayment> = emptyList())
 
@@ -142,7 +142,7 @@ fun TiendaApp(ctx: Context) {
         (0 until a.length()).map { i ->
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines")
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
-            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""))
+            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason",""))
         }
     }.getOrDefault(emptyList())
     fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name")) } } }.getOrDefault(emptyList())
@@ -184,6 +184,8 @@ fun TiendaApp(ctx: Context) {
     var customerFormName by remember { mutableStateOf("") }
         var customerSearch by remember { mutableStateOf("") }
     var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
+    var saleToVoid by remember { mutableStateOf<Sale?>(null) }
+    var voidReason by remember { mutableStateOf("") }
     var cancelAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(readProducts()) }
@@ -221,7 +223,7 @@ fun TiendaApp(ctx: Context) {
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
         writeAutomaticBackup()
     }
-    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup() }
+    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup() }
     fun sendWhatsApp(phone: String, message: String) {
         val digits=phone.filter { it.isDigit() }
         val international=when { digits.length==9 -> "51$digits"; digits.startsWith("51") -> digits; else -> digits }
@@ -267,7 +269,7 @@ fun TiendaApp(ctx: Context) {
             val pa=root.getJSONArray("products"); val sa=root.optJSONArray("sales") ?: JSONArray(); val customerArray=root.optJSONArray("customers") ?: JSONArray()
             val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit"),o.optString("category","Otros")) } }
             storeProducts(parsed)
-            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber","")) } }
+            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason","")) } }
             storeSales(restored)
             val ca=root.optJSONArray("credits") ?: JSONArray()
             val restoredCredits=(0 until ca.length()).map { i -> ca.getJSONObject(i).let { o ->
@@ -581,7 +583,53 @@ fun TiendaApp(ctx: Context) {
                             if(cart.isNotEmpty()) TextButton(onClick={cart=emptyList()},modifier=Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Vaciar compra") }
                         }
                     }
-                    3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
+                    3 -> {
+                        SectionBanner("VENTAS", "Historial y control de operaciones", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗")
+                        Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        Text("Ventas registradas: ${sales.size} · Anuladas: ${sales.count { it.voidedAt.isNotBlank() }}",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            items(sales,key={it.id}) { sale ->
+                                Animated3DCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                                            Text(sale.date,fontWeight=FontWeight.SemiBold)
+                                            Text(if(sale.voidedAt.isNotBlank()) "ANULADA" else "PAGADA",fontWeight=FontWeight.Black,color=if(sale.voidedAt.isNotBlank()) androidx.compose.ui.graphics.Color(0xFFFF6B6B) else androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        }
+                                        Text("Cliente: ${sale.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+                                        Text(cash(sale.total),fontWeight=FontWeight.Bold)
+                                        sale.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
+                                        if(sale.voidedAt.isNotBlank()) {
+                                            Text("Anulada: ${sale.voidedAt}",style=MaterialTheme.typography.bodySmall)
+                                            Text("Motivo: ${sale.voidReason}",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFFFB4AB))
+                                        } else {
+                                            OutlinedButton(onClick={saleToVoid=sale;voidReason=""},modifier=Modifier.fillMaxWidth()) { Text("ANULAR VENTA") }
+                                        }
+                                    }
+                                }
+                            }
+                            if(sales.isEmpty()) item { Text("Todavía no hay ventas registradas.") }
+                        }
+                        if(saleToVoid!=null) AlertDialog(
+                            onDismissRequest={saleToVoid=null},
+                            title={Text("Confirmar anulación")},
+                            text={
+                                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Text("Se conservará el comprobante en el historial, marcado como ANULADO, y dejará de sumar en el cierre quincenal.")
+                                    OutlinedTextField(voidReason,{voidReason=it},label={Text("Motivo de anulación")},placeholder={Text("Ej. cantidad ingresada por error")},modifier=Modifier.fillMaxWidth(),minLines=2)
+                                }
+                            },
+                            confirmButton={TextButton(onClick={
+                                val target=saleToVoid
+                                if(target!=null && voidReason.isNotBlank()) {
+                                    val stamp=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale("es","PE")).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date())
+                                    storeSales(sales.map { if(it.id==target.id) it.copy(voidedAt=stamp,voidReason=voidReason.trim()) else it })
+                                    notice="Venta anulada y conservada en el historial"
+                                    saleToVoid=null;voidReason="";successSound()
+                                } else notice="Escribe el motivo de la anulación"
+                            }) { Text("Confirmar") }},
+                            dismissButton={TextButton(onClick={saleToVoid=null;voidReason=""}) { Text("Cancelar") }}
+                        )
+                    }
                     4 -> {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             item {
@@ -703,7 +751,7 @@ fun TiendaApp(ctx: Context) {
                         }
                         val currentKey=periodKey(today)
                         val periodKeys=(sales.map { periodKey(it.date) }+credits.flatMap { it.creditSales.map { x -> periodKey(x.date) } }+credits.flatMap { it.payments.map { x -> periodKey(x.date) } }+listOf(currentKey)).filter { it>0 }.distinct().sortedDescending()
-                        val periodSales=sales.filter { periodKey(it.date)==currentKey }.sumOf { it.total }
+                        val periodSales=sales.filter { it.voidedAt.isBlank() && periodKey(it.date)==currentKey }.sumOf { it.total }
                         val periodCredit=credits.sumOf { c -> c.creditSales.filter { periodKey(it.date)==currentKey }.sumOf { it.amount } }
                         val periodPayments=credits.sumOf { c -> c.payments.filter { periodKey(it.date)==currentKey }.sumOf { it.amount } }
                         val periodCash=periodSales+periodPayments
@@ -727,7 +775,7 @@ fun TiendaApp(ctx: Context) {
                                 Text("HISTORIAL DE CIERRES QUINCENALES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=miningYellow)
                             }
                             items(periodKeys.filter { it!=currentKey }) { key ->
-                                val paidSales=sales.filter { periodKey(it.date)==key }.sumOf { it.total }
+                                val paidSales=sales.filter { it.voidedAt.isBlank() && periodKey(it.date)==key }.sumOf { it.total }
                                 val creditSales=credits.sumOf { c -> c.creditSales.filter { periodKey(it.date)==key }.sumOf { it.amount } }
                                 val payments=credits.sumOf { c -> c.payments.filter { periodKey(it.date)==key }.sumOf { it.amount } }
                                 Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()) {
