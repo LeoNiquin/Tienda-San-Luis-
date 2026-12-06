@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -101,6 +102,10 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
     var catalogLoading by remember { mutableStateOf(true) }
     var customerName by remember { mutableStateOf("") }
+    var customerPhone by remember { mutableStateOf("") }
+    var orderPreparedForSend by remember { mutableStateOf(false) }
+    var orderSending by remember { mutableStateOf(false) }
+    val orderScope = rememberCoroutineScope()
     val cart = remember { mutableStateMapOf<Long, Int>() }
 
     LaunchedEffect(Unit) {
@@ -180,42 +185,36 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                         Text("TOTAL DEL PEDIDO", fontWeight = FontWeight.Bold)
                         Text(publicCash(total), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                     }
-                    OutlinedTextField(
-                        value = customerName,
-                        onValueChange = { customerName = it },
-                        label = { Text("Tu nombre completo") },
-                        placeholder = { Text("Ej. Juan Robles") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = {
-                            val name = customerName.trim()
-                            val detail = cartProducts.joinToString("\n") { product ->
-                                "• ${product.name} — ${cart[product.id]} ${product.unit} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}"
-                            }
-                            val order = "Hola, soy $name. Quisiera realizar este pedido en Tienda San Luis:\n\n$detail\n\nTOTAL: ${publicCash(total)}\n\nPor favor, confirmen si pueden alistar mi pedido. Gracias."
+                    OutlinedTextField(value = customerName, onValueChange = { customerName = it }, label = { Text("Tu nombre completo") }, placeholder = { Text("Ej. Juan Robles") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = customerPhone, onValueChange = { customerPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16) }, label = { Text("Tu número de WhatsApp") }, placeholder = { Text("Ej. 976246740") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        val name = customerName.trim()
+                        val phoneDigits = customerPhone.filter { it.isDigit() }
+                        if (phoneDigits.length !in 9..15) message = "Ingresa tu número de WhatsApp para identificar tu pedido."
+                        else {
+                            val detail = cartProducts.joinToString("\n") { product -> "• ${product.name} — ${cart[product.id]} ${product.unit} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}" }
+                            val order = "Hola, soy $name. Mi WhatsApp es $phoneDigits. Quisiera realizar este pedido en Tienda San Luis:\n\n$detail\n\nTOTAL: ${publicCash(total)}\n\nPor favor, confirmen si pueden alistar mi pedido. Gracias."
                             val url = "https://wa.me/$WHATSAPP_NUMBER?text=${Uri.encode(order)}"
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                if (speechReady) {
-                                    speechEngine.language = Locale("es", "PE")
-                                    speechEngine.setSpeechRate(0.94f)
-                                    speechEngine.speak(
-                                        "Gracias por elegir Tienda San Luis. Para completar tu pedido, confirma el envío por WhatsApp. Te responderemos a la brevedad posible. También puedes acercarte a nuestra tienda para recogerlo. Muchas gracias por tu preferencia.",
-                                        TextToSpeech.QUEUE_FLUSH,
-                                        null,
-                                        "tienda_san_luis_gracias"
-                                    )
-                                }
-                            }.onFailure {
-                                message = "No se pudo abrir WhatsApp: ${it.message}"
-                            }
-                        },
-                        enabled = customerName.isNotBlank() && cartProducts.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("ENVIAR PEDIDO POR WHATSAPP") }
-                    Text("Antes de abrir WhatsApp debes escribir tu nombre. El pedido se enviará al +51 976 246 740 cuando confirmes el envío en WhatsApp.", style = MaterialTheme.typography.bodySmall)
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))); orderPreparedForSend = true; message = "Cuando termines de enviar el mensaje en WhatsApp, vuelve aquí y confirma tu envío." }
+                                .onFailure { message = "No se pudo abrir WhatsApp: ${it.message}" }
+                        }
+                    }, enabled = customerName.isNotBlank() && customerPhone.filter { it.isDigit() }.length in 9..15 && cartProducts.isNotEmpty() && !orderSending, modifier = Modifier.fillMaxWidth()) { Text("ABRIR WHATSAPP PARA ENVIAR") }
+                    if (orderPreparedForSend) {
+                        Button(onClick = { orderScope.launch {
+                            orderSending = true
+                            try {
+                                val lines = JSONArray().apply { cartProducts.forEach { product -> put(JSONObject().put("name", product.name).put("unit", product.unit).put("price", product.price).put("quantity", cart[product.id] ?: 0)) } }
+                                val id = createPickupOrder(customerName.trim(), customerPhone, lines, total)
+                                message = "¡Gracias! Tu pedido #$id quedó registrado. Te responderemos a la brevedad posible."
+                                orderPreparedForSend = false
+                                cart.clear()
+                                if (speechReady) { speechEngine.language = Locale("es", "PE"); speechEngine.setSpeechRate(0.94f); speechEngine.speak("Gracias por tu compra en Tienda San Luis. Hemos registrado tu pedido. Te responderemos a la brevedad posible. También puedes acercarte a nuestra tienda para recogerlo. Muchas gracias por tu preferencia.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias") }
+                            } catch (error: DuplicatePickupOrder) { message = if (error.orderId > 0) "ALERTA: Este número ya tiene el pedido #${error.orderId} a nombre de ${error.customer}. No se creó otro pedido." else "ALERTA: Este número ya tiene un pedido activo. No se creó otro pedido." }
+                            catch (error: Exception) { message = "No se pudo registrar el pedido. Verifica tu conexión e inténtalo de nuevo: ${error.message}" }
+                            finally { orderSending = false }
+                        } }, enabled = !orderSending, modifier = Modifier.fillMaxWidth()) { Text(if (orderSending) "REGISTRANDO PEDIDO..." else "YA ENVIÉ MI PEDIDO POR WHATSAPP") }
+                    }
+                    Text("Primero confirma el envío en WhatsApp. Después vuelve a esta pantalla y confirma para registrar el pedido en la tienda.", style = MaterialTheme.typography.bodySmall)
                 }
 
                 HorizontalDivider()
