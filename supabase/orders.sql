@@ -19,13 +19,13 @@ alter table public.orders add column if not exists updated_at timestamptz not nu
 alter table public.orders enable row level security;
 drop policy if exists "Public can submit pickup orders" on public.orders;
 create policy "Public can submit pickup orders" on public.orders for insert to anon, authenticated
-with check (status = 'pending' and length(regexp_replace(phone_number, '\\D', '', 'g')) between 9 and 15);
+with check (status = 'pending' and length(regexp_replace(phone_number, '[^0-9]', '', 'g')) between 9 and 15);
 drop policy if exists "Bicenta manages pickup orders" on public.orders;
 create policy "Bicenta manages pickup orders" on public.orders for all to authenticated
 using ((auth.jwt() ->> 'email') = 'leoniquinproducciones@gmail.com')
 with check ((auth.jwt() ->> 'email') = 'leoniquinproducciones@gmail.com');
 drop index if exists public.orders_one_active_per_phone;
-create unique index orders_one_active_per_phone on public.orders ((regexp_replace(phone_number, '\\D', '', 'g')))
+create unique index orders_one_active_per_phone on public.orders ((regexp_replace(phone_number, '[^0-9]', '', 'g')))
 where status in ('pending','preparing','ready') and phone_number <> '';
 grant insert on public.orders to anon, authenticated;
 grant select, update on public.orders to authenticated;
