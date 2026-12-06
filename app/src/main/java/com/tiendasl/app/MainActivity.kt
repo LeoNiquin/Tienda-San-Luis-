@@ -401,23 +401,25 @@ fun TiendaApp(ctx: Context) {
                             Triple("Pasta dental","Higiene personal","unidad"), Triple("Desodorante","Higiene personal","unidad"), Triple("Toallas higiénicas","Higiene personal","paquete"),
                             Triple("Comida para perro","Mascotas","bolsa"), Triple("Comida para gato","Mascotas","bolsa")
                         )
-                        var catalogSearch by remember { mutableStateOf("") }
-                        var catalogExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(catalogExpanded,{catalogExpanded=!catalogExpanded}) {
-                            OutlinedTextField(catalogSearch,{catalogSearch=it;catalogExpanded=true},label={Text("Buscar producto en la lista")},placeholder={Text("Ej. arroz, gaseosa, papa...")},singleLine=true,modifier=Modifier.menuAnchor().fillMaxWidth(),trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=catalogExpanded)})
-                            ExposedDropdownMenu(catalogExpanded,{catalogExpanded=false}) {
-                                catalogItems.filter { catalogSearch.isBlank() || it.first.contains(catalogSearch,true) || it.second.contains(catalogSearch,true) }.forEach { item ->
-                                    DropdownMenuItem(text={Text("${item.first} · ${item.second}")},onClick={
-                                        name=item.first
-                                        category=item.second
-                                        unit=item.third
-                                        catalogSearch=item.first
-                                        catalogExpanded=false
-                                    })
+                        Text("NOMBRE DE ARTÍCULOS",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=miningYellow)
+                        Text("Toca un producto para seleccionarlo. Si no aparece, escribe su nombre abajo.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                        categories.forEach { cat ->
+                            val itemsInCategory = catalogItems.filter { it.second == cat }
+                            if (itemsInCategory.isNotEmpty()) {
+                                Text(cat,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
+                                itemsInCategory.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        pair.forEach { item ->
+                                            OutlinedButton(
+                                                onClick={ name=item.first; category=item.second; unit=item.third },
+                                                modifier=Modifier.weight(1f)
+                                            ) { Text(item.first, maxLines=1) }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
-                        Text("Elige un producto de la lista o escribe uno nuevo. El precio siempre lo ingresas tú.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
                         OutlinedTextField(name,{name=it},label={Text("Nombre del artículo")},modifier=Modifier.fillMaxWidth())
                         OutlinedTextField(price,{price=it},label={Text("Precio en soles")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                         var expanded by remember { mutableStateOf(false) }
@@ -440,13 +442,8 @@ fun TiendaApp(ctx: Context) {
                             OutlinedButton(onClick={name="";price="";unit="kg";category="Abarrotes";editId=null}) { Text("Limpiar") }
                         }
                         Text("Registrados: ${products.size}",fontWeight=FontWeight.Bold)
-                        OutlinedTextField(searchText,{searchText=it},label={Text("Buscar artículo")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                        var filterExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(filterExpanded,{filterExpanded=!filterExpanded}) {
-                            OutlinedTextField(filterCategory,{},readOnly=true,label={Text("Filtrar categoría")},modifier=Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(filterExpanded,{filterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={filterCategory=c;filterExpanded=false}) } }
-                        }
-                        val visibleProducts=products.filter { it.name.contains(searchText,true) && (filterCategory=="Todas" || it.category==filterCategory) }
+                        Text("ARTÍCULOS REGISTRADOS",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=miningYellow)
+                        val visibleProducts=products
                         LazyColumn {
                             items(visibleProducts, key = { it.id }) { p ->
                                 ListItem(
