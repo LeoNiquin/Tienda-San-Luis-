@@ -412,7 +412,7 @@ fun TiendaApp(ctx: Context) {
                         OutlinedTextField(customerFormName,{customerFormName=it},label={Text("Nombre y apellido del cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                                         Button(onClick={
                             val cleanName=customerFormName.trim()
-                            if(cleanName.isBlank()) notice="Escribe el nombre del cliente"
+                            if(cleanName.split(Regex("\\s+")).size < 2) notice="Escribe nombre y apellido del cliente"
                             else {
                                 val existing=customers.firstOrNull { c -> c.name.trim().equals(cleanName,ignoreCase=true) }
                                 val updated=if(existing!=null) customers else listOf(Customer(System.currentTimeMillis(),cleanName))+customers
