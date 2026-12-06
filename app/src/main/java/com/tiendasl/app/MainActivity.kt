@@ -205,6 +205,7 @@ fun TiendaApp(ctx: Context) {
     var chosen by remember { mutableStateOf<Product?>(null) }
     var qty by remember { mutableStateOf("1") }
     var cart by remember { mutableStateOf(listOf<Line>()) }
+    var showClearCartDialog by remember { mutableStateOf(false) }
     var customerName by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
@@ -533,49 +534,32 @@ fun TiendaApp(ctx: Context) {
                                 Text("CALCULADORA",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                                 Text("Venta y fiado",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value=customerName,
-                                    onValueChange={customerName=it},
-                                    label={Text("Escribir nombre del cliente")},
-                                    placeholder={Text("Nombre y apellido")},
-                                    modifier=Modifier.weight(1.15f),
-                                    singleLine=true
-                                )
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
+                                OutlinedTextField(value=customerName,onValueChange={customerName=it},label={Text("Cliente")},placeholder={Text("Nombre y apellido")},modifier=Modifier.weight(1.25f),singleLine=true,textStyle=MaterialTheme.typography.bodySmall)
                                 var customerPickerExpanded by remember { mutableStateOf(false) }
-                                Box(modifier=Modifier.weight(0.85f)) {
-                                    OutlinedButton(onClick={customerPickerExpanded=true},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=4.dp,vertical=12.dp)) {
-                                        Text("GUARDADOS",maxLines=1)
-                                    }
+                                Box(modifier=Modifier.weight(0.75f)) {
+                                    OutlinedButton(onClick={customerPickerExpanded=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=3.dp,vertical=4.dp)) { Text("GUARDADOS",maxLines=1,style=MaterialTheme.typography.labelSmall) }
                                     DropdownMenu(expanded=customerPickerExpanded,onDismissRequest={customerPickerExpanded=false}) {
-                                        customers.forEach { c ->
-                                            DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;phoneNumber=c.phoneNumber;customerPickerExpanded=false})
-                                        }
+                                        customers.forEach { c -> DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;phoneNumber=c.phoneNumber;customerPickerExpanded=false}) }
                                         if(customers.isEmpty()) DropdownMenuItem(text={Text("No hay clientes guardados")},onClick={customerPickerExpanded=false})
                                     }
                                 }
                             }
-                            OutlinedTextField(
-                                value=phoneNumber,
-                                onValueChange={phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},
-                                label={Text("WhatsApp")},
-                                placeholder={Text("Número de teléfono")},
-                                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
-                                modifier=Modifier.fillMaxWidth(),
-                                singleLine=true
-                            )
-                            OutlinedButton(onClick={
-                                val clean=customerName.trim()
-                                if(clean.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido para registrar al cliente"
-                                else if(phoneNumber.filter { it.isDigit() }.length !in 9..15) notice="Ingresa un número de WhatsApp válido"
-                                else {
-                                    val existing=customers.firstOrNull { it.name.trim().equals(clean,true) }
-                                    val saved=Customer(existing?.id ?: System.currentTimeMillis(),clean,phoneNumber.trim())
-                                    storeCustomers(listOf(saved)+customers.filterNot { it.name.trim().equals(clean,true) })
-                                    notice="Cliente registrado con su WhatsApp"
-                                    successSound()
-                                }
-                            },modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=5.dp)) { Text("GUARDAR CLIENTE Y WHATSAPP") }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
+                                OutlinedTextField(value=phoneNumber,onValueChange={phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp")},placeholder={Text("Número de teléfono")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.weight(1f),singleLine=true,textStyle=MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick={
+                                    val clean=customerName.trim()
+                                    if(clean.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido para registrar al cliente"
+                                    else if(phoneNumber.filter { it.isDigit() }.length !in 9..15) notice="Ingresa un número de WhatsApp válido"
+                                    else {
+                                        val existing=customers.firstOrNull { it.name.trim().equals(clean,true) }
+                                        val saved=Customer(existing?.id ?: System.currentTimeMillis(),clean,phoneNumber.trim())
+                                        storeCustomers(listOf(saved)+customers.filterNot { it.name.trim().equals(clean,true) })
+                                        notice="Cliente registrado con su WhatsApp"
+                                        successSound()
+                                    }
+                                },modifier=Modifier.weight(0.85f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=3.dp,vertical=4.dp)) { Text("GUARDAR",style=MaterialTheme.typography.labelSmall,maxLines=1) }
+                            }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 var productExpanded by remember { mutableStateOf(false) }
                                 ExposedDropdownMenuBox(expanded=productExpanded,onExpandedChange={productExpanded=it},modifier=Modifier.weight(1.55f)) {
@@ -601,20 +585,29 @@ fun TiendaApp(ctx: Context) {
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             if(cart.isEmpty()) {
-                                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
-                                    Text("Agrega productos para comenzar la venta",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                                    Text("La boleta está vacía. Agrega productos para comenzar.",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
                                 }
                             } else {
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(1.dp)) {
                                     items(cart.size) { index ->
                                         val l=cart[index]
                                         ListItem(
-                                            headlineContent={Text(l.name,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)},
-                                            supportingContent={Text("${num(l.qty)} ${l.unit} × ${cash(l.price)}",style=MaterialTheme.typography.bodySmall)},
-                                            trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)}
+                                            headlineContent={Text(l.name,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,maxLines=1)},
+                                            supportingContent={Text("${num(l.qty)} ${l.unit} × ${cash(l.price)}",style=MaterialTheme.typography.labelSmall)},
+                                            trailingContent={
+                                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                                                    Text(cash(l.subtotal),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
+                                                    TextButton(onClick={cart=cart.filterIndexed { itemIndex, _ -> itemIndex!=index }},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp)) { Text("Quitar",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error) }
+                                                }
+                                            }
                                         )
                                     }
                                 }
+                            }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                                Text("BOLETA · ${cart.size} artículo(s)",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
+                                if(cart.isNotEmpty()) TextButton(onClick={showClearCartDialog=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)) { Text("BORRAR BOLETA",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error) }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
@@ -640,7 +633,7 @@ fun TiendaApp(ctx: Context) {
                                     }
                                 },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                             }
-                            if(cart.isNotEmpty()) TextButton(onClick={cart=emptyList()},modifier=Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Vaciar compra") }
+                            if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se quitarán todos los artículos de esta compra. No se registrará ningún cobro ni se enviará ninguna boleta.")},confirmButton={TextButton(onClick={cart=emptyList();showClearCartDialog=false;notice="Boleta vaciada. Puedes empezar de nuevo."}) { Text("Sí, borrar") }},dismissButton={TextButton(onClick={showClearCartDialog=false}) { Text("Seguir revisando") }})
                         }
                     }
                     3 -> {
