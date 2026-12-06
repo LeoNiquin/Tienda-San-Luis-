@@ -1026,8 +1026,29 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                         SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓")
                         Text("Respaldo automático local + nube",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         Text("Cada cambio actualiza el almacenamiento local y se envía a Supabase. La nube conserva una versión numerada; una copia local antigua no puede reemplazar una versión más reciente. Al iniciar sesión en otro teléfono, los datos se recuperan desde la nube.")
+                         Text(if(cloudSnapshotPending) "Estado de nube: hay cambios pendientes de sincronización." else "Estado de nube: sincronizado hasta la última revisión.")
+                         if(cloudSnapshotConflict) {
+                             Card(colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF4A3218)),modifier=Modifier.fillMaxWidth()) {
+                                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                     Text("CONFLICTO DE VERSIONES",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFC46B))
+                                     Text("La nube y este teléfono tienen cambios diferentes. La aplicación pausó la sincronización para no borrar información. Primero exporta una copia de este teléfono. Luego puedes recuperar la última versión de la nube; esa acción reemplazará los datos locales.")
+                                     OutlinedButton(onClick={tapSound();export.launch("TiendaSanLuis_respaldo_local.json")},modifier=Modifier.fillMaxWidth()) { Text("1. EXPORTAR COPIA DE ESTE TELÉFONO") }
+                                     Button(onClick={
+                                         tapSound()
+                                         cloudSnapshotScope.launch {
+                                             runCatching {
+                                                 val latest=fetchStoreSnapshot(accessToken) ?: error("Todavía no existe un respaldo en la nube")
+                                                 applyCloudSnapshot(latest.payload,latest.revision)
+                                                 notice="Se recuperó la última versión de la nube."
+                                             }.onFailure { notice="No se pudo recuperar la nube: ${it.message}" }
+                                         }
+                                     },modifier=Modifier.fillMaxWidth()) { Text("2. RECUPERAR ÚLTIMA VERSIÓN DE LA NUBE") }
+                                 }
+                             }
+                         }
                         val backupFile=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
                         Text(if(backupFile.exists()) "Último respaldo: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(prefs.getLong("backup_last_saved",backupFile.lastModified())))}" else "Respaldo automático aún no creado")
+                         prefs.getString("backup_last_error",null)?.let { Text("Advertencia del respaldo: $it",color=androidx.compose.ui.graphics.Color(0xFFFFC46B)) }
                         Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo local actualizado correctamente."},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") }
                         HorizontalDivider()
                         Text("Respaldo manual",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
