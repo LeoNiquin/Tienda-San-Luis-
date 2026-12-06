@@ -20,6 +20,7 @@ import java.net.URL
 private const val SUPABASE_URL = "https://jswbzmmfdktoujwpdqhu.supabase.co"
 private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tJvkU5TCojM1x7YIVAHTNg_GOpealra"
 private const val OWNER_EMAIL = "leoniquinproducciones@gmail.com"
+private fun publicCash(value: Double) = "S/ " + String.format(java.util.Locale.US, "%.2f", value)
 
 private fun supabaseRequest(path: String, method: String = "GET", body: JSONObject? = null, bearer: String? = null): String {
     val connection = URL("$SUPABASE_URL$path").openConnection() as HttpURLConnection
@@ -113,7 +114,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                                         Text(product.name, fontWeight = FontWeight.Bold)
                                         Text("${product.unit} · ${product.category}", style = MaterialTheme.typography.bodySmall)
                                     }
-                                    Text(cash(product.price), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(publicCash(product.price), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
