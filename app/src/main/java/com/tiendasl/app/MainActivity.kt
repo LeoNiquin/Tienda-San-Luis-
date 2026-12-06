@@ -220,6 +220,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var chosen by remember { mutableStateOf<Product?>(null) }
     var qty by remember { mutableStateOf("1") }
     var cart by remember { mutableStateOf(listOf<Line>()) }
+    var isSavingTransaction by remember { mutableStateOf(false) }
     var showClearCartDialog by remember { mutableStateOf(false) }
     var customerName by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
@@ -799,9 +800,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""}},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                                Button(onClick={if(!isSavingTransaction){isSavingTransaction=true;successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""};isSavingTransaction=false}},enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                                 OutlinedButton(onClick={
-                                    tapSound()
+                                    if(!isSavingTransaction){isSavingTransaction=true;tapSound()
                                     if(cart.isEmpty()) notice="Agrega productos"
                                     else if(customerName.trim().split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido del cliente para registrar el fiado"
                                     else {
@@ -817,8 +818,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",0.0,total)
                                         if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt)
                                         cart=emptyList();customerName="";phoneNumber="";notice="Fiado registrado. Saldo pendiente: ${cash(account.balance)}"
-                                    }
-                                },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                                    };isSavingTransaction=false
+                                },enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                             }
                             if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={tapSound();cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="1";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={tapSound();showClearCartDialog=false}) { Text("Seguir revisando") }})
                         }
