@@ -1,6 +1,8 @@
 package com.tiendasl.app
 
 import android.content.Intent
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.layout.*
@@ -82,6 +84,7 @@ private suspend fun fetchPublicCatalog(): List<Product> = withContext(Dispatcher
 fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     val context = LocalContext.current
     var speechReady by remember { mutableStateOf(false) }
+    val duplicateAlert = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85) }
     val speechEngine = remember {
         TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -93,6 +96,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
         onDispose {
             speechEngine.stop()
             speechEngine.shutdown()
+            duplicateAlert.release()
         }
     }
     var username by remember { mutableStateOf("Bicenta") }
@@ -209,7 +213,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                                 orderPreparedForSend = false
                                 cart.clear()
                                 if (speechReady) { speechEngine.language = Locale("es", "PE"); speechEngine.setSpeechRate(0.94f); speechEngine.speak("Gracias por tu compra en Tienda San Luis. Hemos registrado tu pedido. Te responderemos a la brevedad posible. También puedes acercarte a nuestra tienda para recogerlo. Muchas gracias por tu preferencia.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias") }
-                            } catch (error: DuplicatePickupOrder) { message = if (error.orderId > 0) "ALERTA: Este número ya tiene el pedido #${error.orderId} a nombre de ${error.customer}. No se creó otro pedido." else "ALERTA: Este número ya tiene un pedido activo. No se creó otro pedido." }
+                            } catch (error: DuplicatePickupOrder) { duplicateAlert.startTone(ToneGenerator.TONE_PROP_NACK, 650); message = if (error.orderId > 0) "ALERTA: Este número ya tiene el pedido #${error.orderId} a nombre de ${error.customer}. No se creó otro pedido." else "ALERTA: Este número ya tiene un pedido activo. No se creó otro pedido." }
                             catch (error: Exception) { message = "No se pudo registrar el pedido. Verifica tu conexión e inténtalo de nuevo: ${error.message}" }
                             finally { orderSending = false }
                         } }, enabled = !orderSending, modifier = Modifier.fillMaxWidth()) { Text(if (orderSending) "REGISTRANDO PEDIDO..." else "YA ENVIÉ MI PEDIDO POR WHATSAPP") }
