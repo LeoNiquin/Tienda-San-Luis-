@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,6 +19,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -299,8 +303,45 @@ fun TiendaApp(ctx: Context) {
                 }
             } }
         ) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp, vertical=14.dp),
-                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    androidx.compose.ui.graphics.Color(0xFF171C22),
+                                    androidx.compose.ui.graphics.Color(0xFF101317),
+                                    androidx.compose.ui.graphics.Color(0xFF1B2026)
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height)
+                            )
+                        )
+                        var x = -size.height
+                        while (x < size.width) {
+                            drawLine(
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.025f),
+                                start = Offset(x, 0f),
+                                end = Offset(x + size.height, size.height),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            x += 34.dp.toPx()
+                        }
+                        var y = 24.dp.toPx()
+                        while (y < size.height) {
+                            drawLine(
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.012f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            y += 52.dp.toPx()
+                        }
+                    }
+                    .padding(pad)
+                    .padding(horizontal=16.dp, vertical=14.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp)
+            ) {
                 when(page) {
                     0 -> {
                         SectionBanner("ARTÍCULOS", "Gestiona tu inventario", androidx.compose.ui.graphics.Color(0xFFFFC928), "◆")
