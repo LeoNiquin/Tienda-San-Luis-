@@ -42,6 +42,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.delay
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
@@ -557,7 +558,7 @@ fun TiendaApp(ctx: Context) {
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""}},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                                Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""}},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                                 OutlinedButton(onClick={
                                     tapSound()
                                     if(cart.isEmpty()) notice="Agrega productos"
@@ -685,7 +686,7 @@ fun TiendaApp(ctx: Context) {
                         }
                     }
                     5 -> {
-                        val dayFormat=SimpleDateFormat("dd/MM/yyyy",Locale("es","PE"))
+                        val dayFormat=SimpleDateFormat("dd/MM/yyyy",Locale("es","PE")).apply { timeZone=TimeZone.getTimeZone("America/Lima") }
                         val today=dayFormat.format(Date(clockTick))
                         fun dayOf(value:String)=value.take(10)
                         val dayKeys=(sales.map { dayOf(it.date) }+credits.flatMap { it.creditSales.map { x -> dayOf(x.date) } }+credits.flatMap { it.payments.map { x -> dayOf(x.date) } }).distinct().sortedByDescending { runCatching { dayFormat.parse(it)?.time ?: 0L }.getOrDefault(0L) }
