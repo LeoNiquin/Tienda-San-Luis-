@@ -439,85 +439,88 @@ fun TiendaApp(ctx: Context) {
                         }
                     }
                     2 -> {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                        SectionBanner("CALCULADORA", "Calcula cantidades, vende o registra fiados", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
-                        Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        var customerPickerExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(customerPickerExpanded,{customerPickerExpanded=!customerPickerExpanded}) {
-                            OutlinedTextField(customerName,{customerName=it},label={Text("Cliente (escribe o selecciona uno guardado)")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=customerPickerExpanded)})
-                            ExposedDropdownMenu(customerPickerExpanded,{customerPickerExpanded=false}) {
-                                customers.filter { it.name.contains(customerName,true) || customerName.isBlank() }.forEach { c ->
-                                    DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;customerPickerExpanded=false})
-                                }
-                                if(customers.isEmpty()) DropdownMenuItem(text={Text("Aún no hay clientes guardados")},onClick={customerPickerExpanded=false})
+                        Column(Modifier.fillMaxSize(), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                                Text("CALCULADORA",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
+                                Text("Venta y fiado",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                        }
-                        OutlinedTextField(phoneNumber,{phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp del cliente (opcional, 9 dígitos)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.fillMaxWidth(),singleLine=true)
-                                        var expanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
-                            OutlinedTextField(chosen?.let { "${it.name} — ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)} / ${it.unit}" } ?: "Elegir producto",{},readOnly=true,modifier=Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(expanded,{expanded=false}) { products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;expanded=false}) } }
-                        }
-                        OutlinedTextField(qty,{qty=it},label={Text("Cantidad (puedes usar decimales)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
-                        if(chosen?.unit=="kg") {
-                            Text("Cantidades rápidas por kilo",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                                listOf("¼ kilo" to "0.25","½ kilo" to "0.5","¾ kilo" to "0.75").forEach { (label,value) ->
-                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text(label) }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                var customerPickerExpanded by remember { mutableStateOf(false) }
+                                ExposedDropdownMenuBox(expanded=customerPickerExpanded,onExpandedChange={customerPickerExpanded=it},modifier=Modifier.weight(1.15f)) {
+                                    OutlinedTextField(value=customerName,onValueChange={customerName=it},label={Text("Cliente")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=customerPickerExpanded)})
+                                    ExposedDropdownMenu(expanded=customerPickerExpanded,onDismissRequest={customerPickerExpanded=false}) {
+                                        customers.filter { it.name.contains(customerName,true) || customerName.isBlank() }.forEach { c ->
+                                            DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;customerPickerExpanded=false})
+                                        }
+                                        if(customers.isEmpty()) DropdownMenuItem(text={Text("Sin clientes guardados")},onClick={customerPickerExpanded=false})
+                                    }
                                 }
+                                OutlinedTextField(value=phoneNumber,onValueChange={phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.weight(0.85f),singleLine=true)
                             }
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                                listOf("1 kilo" to "1","1½ kilos" to "1.5","2 kilos" to "2").forEach { (label,value) ->
-                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text(label) }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                var productExpanded by remember { mutableStateOf(false) }
+                                ExposedDropdownMenuBox(expanded=productExpanded,onExpandedChange={productExpanded=it},modifier=Modifier.weight(1.55f)) {
+                                    OutlinedTextField(value=chosen?.let { "${it.name} · ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)}" } ?: "Elegir producto",onValueChange={},readOnly=true,label={Text("Artículo")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true)
+                                    ExposedDropdownMenu(expanded=productExpanded,onDismissRequest={productExpanded=false}) {
+                                        products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;productExpanded=false}) }
+                                    }
                                 }
+                                OutlinedTextField(value=qty,onValueChange={qty=it},label={Text("Cantidad")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(0.65f),singleLine=true)
                             }
-                        } else {
-                            Text("Cantidades rápidas",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                                listOf("1","2","3","6").forEach { value ->
-                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f)) { Text(value) }
+                            val quickQuantities=if(chosen?.unit=="kg") listOf("¼" to "0.25","½" to "0.5","¾" to "0.75","1" to "1","1½" to "1.5","2" to "2") else listOf("1" to "1","2" to "2","3" to "3","6" to "6")
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                quickQuantities.forEach { (label,value) ->
+                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f).height(38.dp),contentPadding=PaddingValues(horizontal=1.dp,vertical=0.dp)) {
+                                        Text(label,style=MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
-                        }
-                        val previewQty=qty.replace(",",".").toDoubleOrNull()
-                        if(chosen!=null && previewQty!=null && previewQty>0) {
-                            Text("Importe: ${cash(chosen!!.price*previewQty)}",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                        }
-                        Button(onClick={ tapSound(); val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
-                        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                            cart.forEach { l ->
-                                ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)})
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                val previewQty=qty.replace(",",".").toDoubleOrNull()
+                                Text(if(chosen!=null && previewQty!=null && previewQty>0) "Importe: ${cash(chosen!!.price*previewQty)}" else "Selecciona artículo y cantidad",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick={tapSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
                             }
-                            if(cart.isEmpty()) Text("Todavía no agregas productos a la compra.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        } 
-                        Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
-                            Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val client=customerName.trim().ifBlank { "Cliente no especificado" };val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber="" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Pagar y enviar boleta") }
-                            OutlinedButton(onClick={
-                                tapSound()
-                                if(cart.isEmpty()) notice="Agrega productos"
-                                else if(customerName.trim().split(Regex("\\s+")).size < 2) notice="Escribe nombre y apellido del cliente para registrar el fiado"
-                                else {
-                                    val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                    val existing=credits.firstOrNull { old -> old.balance > 0.009 && old.customerName.trim().equals(customerName.trim(),ignoreCase=true) }
-                                    // Congela cada artículo con el precio vigente al momento del fiado.
-                                    // Se elimina productId para impedir que futuras ediciones del catálogo
-                                    // puedan vincular o modificar este registro histórico.
-                                    val creditLines=cart.map { it.copy(productId=null) }
-                                    val account=if(existing!=null) existing.copy(
-                                        customerName=customerName.trim(),
-                                        phoneNumber=phoneNumber.ifBlank { existing.phoneNumber },
-                                        date=date,
-                                        lines=existing.lines+creditLines,
-                                        total=existing.total+total,
-                                        balance=existing.balance+total,
-                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,0.0,total,emptyList(),phoneNumber=phoneNumber,cancelledAt="")
-                                    val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
-                                    storeCredits(updatedCredits); if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers); val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",0.0,total); if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt); cart=emptyList();customerName="";phoneNumber="";notice="Fiado registrado. Saldo pendiente: ${cash(account.balance)}"
+                            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                            if(cart.isEmpty()) {
+                                Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                                    Text("Agrega productos para comenzar la venta",color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                            },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Fiar y enviar boleta") }
-                        }
-                        TextButton(onClick={cart=emptyList()}) { Text("Vaciar compra") }
+                            } else {
+                                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                                    items(cart.size) { index ->
+                                        val l=cart[index]
+                                        ListItem(
+                                            headlineContent={Text(l.name,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)},
+                                            supportingContent={Text("${num(l.qty)} ${l.unit} × ${cash(l.price)}",style=MaterialTheme.typography.bodySmall)},
+                                            trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)}
+                                        )
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                            Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""}},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                                OutlinedButton(onClick={
+                                    tapSound()
+                                    if(cart.isEmpty()) notice="Agrega productos"
+                                    else if(customerName.trim().split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido del cliente para registrar el fiado"
+                                    else {
+                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
+                                        val existing=credits.firstOrNull { old -> old.balance>0.009 && old.customerName.trim().equals(customerName.trim(),ignoreCase=true) }
+                                        val creditLines=cart.map { it.copy(productId=null) }
+                                        val account=if(existing!=null) existing.copy(customerName=customerName.trim(),phoneNumber=phoneNumber.ifBlank { existing.phoneNumber },date=date,lines=existing.lines+creditLines,total=existing.total+total,balance=existing.balance+total)
+                                            else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,0.0,total,emptyList(),phoneNumber=phoneNumber,cancelledAt="")
+                                        val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
+                                        storeCredits(updatedCredits)
+                                        if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers)
+                                        val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",0.0,total)
+                                        if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt)
+                                        cart=emptyList();customerName="";phoneNumber="";notice="Fiado registrado. Saldo pendiente: ${cash(account.balance)}"
+                                    }
+                                },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                            }
+                            if(cart.isNotEmpty()) TextButton(onClick={cart=emptyList()},modifier=Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Vaciar compra") }
                         }
                     }
                     3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
