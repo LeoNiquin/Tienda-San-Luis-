@@ -59,7 +59,7 @@ fun TiendaApp(ctx: Context) {
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Customer(val id: Long, val name: String, val phoneNumber: String = "")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
-data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "", val id: Long = System.currentTimeMillis(), val voidedAt: String = "", val voidReason: String = "")
+data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "", val id: Long = System.currentTimeMillis(), val voidedAt: String = "", val voidReason: String = "", val sourceOrderId: Long? = null)
 data class CreditPayment(val date: String, val amount: Double)
 data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "", val creditSales: List<CreditPayment> = emptyList())
 
@@ -152,7 +152,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         (0 until a.length()).map { i ->
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines")
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
-            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason",""))
+            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason",""),if(o.has("sourceOrderId") && !o.isNull("sourceOrderId")) o.optLong("sourceOrderId") else null)
         }
     }.getOrDefault(emptyList())
     fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name"),it.optString("phoneNumber","")) } } }.getOrDefault(emptyList())
@@ -200,6 +200,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var paymentAmount by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(readProducts()) }
     var sales by remember { mutableStateOf(readSales()) }
+    fun readPendingSaleIds(): Set<Long> = runCatching { val a=JSONArray(prefs.getString("pending_sales_sync","[]")); (0 until a.length()).map { a.getLong(it) }.toSet() }.getOrDefault(emptySet())
+    var pendingSaleIds by remember { mutableStateOf(readPendingSaleIds()) }
     var page by remember { mutableIntStateOf(0) }
     var clockTick by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { delay(30_000); clockTick=System.currentTimeMillis() } }
@@ -222,6 +224,24 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     val total=cart.sumOf { it.subtotal }
     val productSyncScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { writeAutomaticBackup() }
+    LaunchedEffect(accessToken) {
+        while (true) {
+            val batch = sales.filter { it.id in pendingSaleIds }
+            for (sale in batch) {
+                try {
+                    syncSaleToCloud(sale, accessToken)
+                    val remaining = pendingSaleIds - sale.id
+                    pendingSaleIds = remaining
+                    prefs.edit().putString("pending_sales_sync", JSONArray().apply { remaining.forEach { put(it) } }.toString()).apply()
+                    notice = "Venta sincronizada correctamente."
+                } catch (_: Exception) {
+                    // Permanece en cola y se reintenta automáticamente.
+                }
+            }
+            delay(15000)
+        }
+    }
+
 
     fun storeProducts(v: List<Product>) {
         products=v
@@ -236,7 +256,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
         writeAutomaticBackup()
     }
-    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup() }
+    fun storeSales(v: List<Sale>) { sales=v; val pending=(pendingSaleIds + v.map { it.id }).toSet(); pendingSaleIds=pending; prefs.edit().putString("pending_sales_sync",JSONArray().apply { pending.forEach { put(it) } }.toString()).putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("sourceOrderId",s.sourceOrderId).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup() }
     fun sendWhatsApp(phone: String, message: String) {
         val digits=phone.filter { it.isDigit() }
         val international=when { digits.length==9 -> "51$digits"; digits.startsWith("51") -> digits; else -> digits }
@@ -282,7 +302,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
             val pa=root.getJSONArray("products"); val sa=root.optJSONArray("sales") ?: JSONArray(); val customerArray=root.optJSONArray("customers") ?: JSONArray()
             val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit"),o.optString("category","Otros")) } }
             storeProducts(parsed)
-            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason","")) } }
+            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason",""),if(o.has("sourceOrderId") && !o.isNull("sourceOrderId")) o.optLong("sourceOrderId") else null) } }
             storeSales(restored)
             val ca=root.optJSONArray("credits") ?: JSONArray()
             val restoredCredits=(0 until ca.length()).map { i -> ca.getJSONObject(i).let { o ->
@@ -377,6 +397,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     .padding(horizontal=16.dp, vertical=14.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)
             ) {
+                if (pendingSaleIds.isNotEmpty()) {
+                    Text("VENTAS PENDIENTES DE SINCRONIZAR: ${pendingSaleIds.size}", color=androidx.compose.ui.graphics.Color(0xFFFFD21F), fontWeight=FontWeight.Bold)
+                }
                 when(page) {
                     7 -> {
                         PickupOrdersAdminScreen(accessToken = accessToken, onOrderPaid = { order ->
@@ -385,7 +408,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                 Line(item.optString("name"), item.optString("unit"), item.optDouble("price"), item.optDouble("quantity"))
                             }
                             val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
-                            storeSales(sales + Sale(date, lines, order.total, order.customerName, order.phone))
+                            if(sales.none { it.sourceOrderId==order.id }) storeSales(sales + Sale(date, lines, order.total, order.customerName, order.phone, sourceOrderId=order.id))
                             successSound()
                             notice = "Pedido #${order.id} entregado, pagado y registrado en Ventas."
                         })
