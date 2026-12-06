@@ -46,7 +46,7 @@ import java.util.TimeZone
 import kotlinx.coroutines.delay
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
-data class Customer(val id: Long, val name: String)
+data class Customer(val id: Long, val name: String, val phoneNumber: String = "")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "", val id: Long = System.currentTimeMillis(), val voidedAt: String = "", val voidReason: String = "")
 data class CreditPayment(val date: String, val amount: Double)
@@ -145,7 +145,7 @@ fun TiendaApp(ctx: Context) {
             Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""),o.optLong("id",o.getString("date").hashCode().toLong()),o.optString("voidedAt",""),o.optString("voidReason",""))
         }
     }.getOrDefault(emptyList())
-    fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name")) } } }.getOrDefault(emptyList())
+    fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name"),it.optString("phoneNumber","")) } } }.getOrDefault(emptyList())
     // Mantiene un único respaldo automático: cada guardado reemplaza el archivo anterior.
     fun writeAutomaticBackup() {
         runCatching {
@@ -245,7 +245,7 @@ fun TiendaApp(ctx: Context) {
         appendLine("Saldo pendiente: ${cash(balance)}")
         appendLine("¡Gracias por su compra!")
     }
-    fun storeCustomers(v: List<Customer>) { customers=v; prefs.edit().putString("customers",JSONArray().apply { v.forEach { c -> put(JSONObject().put("id",c.id).put("name",c.name)) } }.toString()).apply(); writeAutomaticBackup() }
+    fun storeCustomers(v: List<Customer>) { customers=v; prefs.edit().putString("customers",JSONArray().apply { v.forEach { c -> put(JSONObject().put("id",c.id).put("name",c.name).put("phoneNumber",c.phoneNumber)) } }.toString()).apply(); writeAutomaticBackup() }
     fun storeCredits(v: List<CreditAccount>) {
         credits=v
         prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
@@ -510,13 +510,24 @@ fun TiendaApp(ctx: Context) {
                                     OutlinedTextField(value=customerName,onValueChange={customerName=it},label={Text("Cliente")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=customerPickerExpanded)})
                                     ExposedDropdownMenu(expanded=customerPickerExpanded,onDismissRequest={customerPickerExpanded=false}) {
                                         customers.filter { it.name.contains(customerName,true) || customerName.isBlank() }.forEach { c ->
-                                            DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;customerPickerExpanded=false})
+                                            DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;phoneNumber=c.phoneNumber;customerPickerExpanded=false})
                                         }
                                         if(customers.isEmpty()) DropdownMenuItem(text={Text("Sin clientes guardados")},onClick={customerPickerExpanded=false})
                                     }
                                 }
                                 OutlinedTextField(value=phoneNumber,onValueChange={phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.weight(0.85f),singleLine=true)
                             }
+                            OutlinedButton(onClick={
+                                val clean=customerName.trim()
+                                if(clean.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido para registrar al cliente"
+                                else {
+                                    val existing=customers.firstOrNull { it.name.trim().equals(clean,true) }
+                                    val saved=Customer(existing?.id ?: System.currentTimeMillis(),clean,phoneNumber.trim())
+                                    storeCustomers(listOf(saved)+customers.filterNot { it.name.trim().equals(clean,true) })
+                                    notice="Cliente registrado con su WhatsApp"
+                                    successSound()
+                                }
+                            },modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(vertical=5.dp)) { Text("GUARDAR CLIENTE Y WHATSAPP") }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 var productExpanded by remember { mutableStateOf(false) }
                                 ExposedDropdownMenuBox(expanded=productExpanded,onExpandedChange={productExpanded=it},modifier=Modifier.weight(1.55f)) {
