@@ -42,6 +42,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Customer(val id: Long, val name: String)
@@ -187,6 +188,8 @@ fun TiendaApp(ctx: Context) {
     var products by remember { mutableStateOf(readProducts()) }
     var sales by remember { mutableStateOf(readSales()) }
     var page by remember { mutableIntStateOf(0) }
+    var clockTick by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while(true) { delay(30_000); clockTick=System.currentTimeMillis() } }
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("kg") }
@@ -683,7 +686,7 @@ fun TiendaApp(ctx: Context) {
                     }
                     5 -> {
                         val dayFormat=SimpleDateFormat("dd/MM/yyyy",Locale("es","PE"))
-                        val today=dayFormat.format(Date())
+                        val today=dayFormat.format(Date(clockTick))
                         fun dayOf(value:String)=value.take(10)
                         val dayKeys=(sales.map { dayOf(it.date) }+credits.flatMap { it.creditSales.map { x -> dayOf(x.date) } }+credits.flatMap { it.payments.map { x -> dayOf(x.date) } }).distinct().sortedByDescending { runCatching { dayFormat.parse(it)?.time ?: 0L }.getOrDefault(0L) }
                         val todaySales=sales.filter { dayOf(it.date)==today }.sumOf { it.total }
