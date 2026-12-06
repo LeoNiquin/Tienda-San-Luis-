@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,7 +48,7 @@ data class Customer(val id: Long, val name: String)
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "")
 data class CreditPayment(val date: String, val amount: Double)
-data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "")
+data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "", val creditSales: List<CreditPayment> = emptyList())
 
 
 class MainActivity : ComponentActivity() {
@@ -173,7 +174,7 @@ fun TiendaApp(ctx: Context) {
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines"); val ps=o.optJSONArray("payments") ?: JSONArray()
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
             val payments=(0 until ps.length()).map { j -> ps.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } }
-            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments,o.optString("phoneNumber",""),o.optString("cancelledAt",""))
+            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments,o.optString("phoneNumber",""),o.optString("cancelledAt",""),(0 until (o.optJSONArray("creditSales") ?: JSONArray().put(JSONObject().put("date",o.getString("date")).put("amount",o.getDouble("total")))).length()).map { j -> (o.optJSONArray("creditSales") ?: JSONArray().put(JSONObject().put("date",o.getString("date")).put("amount",o.getDouble("total")))).getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } })
         }
     }.getOrDefault(emptyList())
     var credits by remember { mutableStateOf(readCredits()) }
@@ -244,7 +245,7 @@ fun TiendaApp(ctx: Context) {
         prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
             put(JSONObject().put("id",c.id).put("customerName",c.customerName).put("phoneNumber",c.phoneNumber).put("date",c.date).put("total",c.total).put("paid",c.paid).put("balance",c.balance)
                 .put("lines",JSONArray().apply { c.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })
-                .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }).put("cancelledAt",c.cancelledAt))
+                .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }).put("cancelledAt",c.cancelledAt).put("creditSales",JSONArray().apply { c.creditSales.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
         } }.toString()).apply()
         writeAutomaticBackup()
     }
@@ -270,7 +271,7 @@ fun TiendaApp(ctx: Context) {
                 CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),
                     (0 until la.length()).map { j -> la.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },
                     o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),
-                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""),o.optString("cancelledAt",""))
+                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""),o.optString("cancelledAt",""),(0 until (o.optJSONArray("creditSales") ?: JSONArray().put(JSONObject().put("date",o.getString("date")).put("amount",o.getDouble("total")))).length()).map { j -> (o.optJSONArray("creditSales") ?: JSONArray().put(JSONObject().put("date",o.getString("date")).put("amount",o.getDouble("total")))).getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } })
             } }
             storeCredits(restoredCredits)
             val restoredCustomers=(0 until customerArray.length()).map { i -> customerArray.getJSONObject(i).let { o -> Customer(o.getLong("id"),o.getString("name")) } }
@@ -301,7 +302,7 @@ fun TiendaApp(ctx: Context) {
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=coal)
             ) },
             bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
-                val navItems = listOf("Artículos" to Icons.Filled.Inventory2, "Precios" to Icons.Filled.PriceChange, "Calculadora" to Icons.Filled.Calculate, "Ventas" to Icons.Filled.ReceiptLong, "Fiados" to Icons.Filled.CreditCard, "Respaldo" to Icons.Filled.Backup)
+                val navItems = listOf("Artículos" to Icons.Filled.Inventory2, "Precios" to Icons.Filled.PriceChange, "Calculadora" to Icons.Filled.Calculate, "Ventas" to Icons.Filled.ReceiptLong, "Fiados" to Icons.Filled.CreditCard, "Caja" to Icons.Filled.AccountBalanceWallet, "Respaldo" to Icons.Filled.Backup)
                 navItems.forEachIndexed { i,item ->
                     val t = item.first
                     NavigationBarItem(selected=page==i,onClick={tapSound();page=i},icon={ Icon(item.second, contentDescription=t) },
@@ -562,8 +563,8 @@ fun TiendaApp(ctx: Context) {
                                         val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
                                         val existing=credits.firstOrNull { old -> old.balance>0.009 && old.customerName.trim().equals(customerName.trim(),ignoreCase=true) }
                                         val creditLines=cart.map { it.copy(productId=null) }
-                                        val account=if(existing!=null) existing.copy(customerName=customerName.trim(),phoneNumber=phoneNumber.ifBlank { existing.phoneNumber },date=date,lines=existing.lines+creditLines,total=existing.total+total,balance=existing.balance+total)
-                                            else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,0.0,total,emptyList(),phoneNumber=phoneNumber,cancelledAt="")
+                                        val account=if(existing!=null) existing.copy(customerName=customerName.trim(),phoneNumber=phoneNumber.ifBlank { existing.phoneNumber },date=date,lines=existing.lines+creditLines,total=existing.total+total,balance=existing.balance+total,creditSales=existing.creditSales+CreditPayment(date,total))
+                                            else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,0.0,total,emptyList(),phoneNumber=phoneNumber,cancelledAt="",creditSales=listOf(CreditPayment(date,total)))
                                         val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
                                         storeCredits(updatedCredits)
                                         if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers)
@@ -681,6 +682,50 @@ fun TiendaApp(ctx: Context) {
                         }
                     }
                     5 -> {
+                        val dayFormat=SimpleDateFormat("dd/MM/yyyy",Locale("es","PE"))
+                        val today=dayFormat.format(Date())
+                        fun dayOf(value:String)=value.take(10)
+                        val dayKeys=(sales.map { dayOf(it.date) }+credits.flatMap { it.creditSales.map { x -> dayOf(x.date) } }+credits.flatMap { it.payments.map { x -> dayOf(x.date) } }).distinct().sortedByDescending { runCatching { dayFormat.parse(it)?.time ?: 0L }.getOrDefault(0L) }
+                        val todaySales=sales.filter { dayOf(it.date)==today }.sumOf { it.total }
+                        val todayCredit=credits.sumOf { c -> c.creditSales.filter { dayOf(it.date)==today }.sumOf { it.amount } }
+                        val todayPayments=credits.sumOf { c -> c.payments.filter { dayOf(it.date)==today }.sumOf { it.amount } }
+                        val todayCash=todaySales+todayPayments
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            item {
+                                SectionBanner("CIERRE DE CAJA","Resumen automático · cambio de día a las 00:00",miningYellow,"S/")
+                                Animated3DCard(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Text("HOY · "+today,fontWeight=FontWeight.Bold,color=miningYellow)
+                                        Text("DINERO INGRESADO A CAJA",style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                                        Text(cash(todayCash),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        HorizontalDivider()
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Ventas al contado");Text(cash(todaySales),fontWeight=FontWeight.Bold) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Abonos de fiados");Text(cash(todayPayments),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Ventas fiadas");Text(cash(todayCredit),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
+                                        HorizontalDivider()
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("VENTA TOTAL DEL DÍA",fontWeight=FontWeight.Bold);Text(cash(todaySales+todayCredit),fontWeight=FontWeight.Black,color=miningYellow) }
+                                        Text("El cierre cambia automáticamente al comenzar un nuevo día. Los días anteriores quedan guardados en el historial.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                                    }
+                                }
+                                Text("HISTORIAL DE CIERRES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=miningYellow)
+                            }
+                            items(dayKeys.filter { it!=today }) { day ->
+                                val paidSales=sales.filter { dayOf(it.date)==day }.sumOf { it.total }
+                                val creditSales=credits.sumOf { c -> c.creditSales.filter { dayOf(it.date)==day }.sumOf { it.amount } }
+                                val payments=credits.sumOf { c -> c.payments.filter { dayOf(it.date)==day }.sumOf { it.amount } }
+                                Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        Text(day,fontWeight=FontWeight.Bold,color=miningYellow)
+                                        Text("Ingresó a caja: "+cash(paidSales+payments),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        Text("Contado: "+cash(paidSales)+" · Abonos: "+cash(payments))
+                                        Text("Fiado: "+cash(creditSales)+" · Venta total: "+cash(paidSales+creditSales),style=MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            if(dayKeys.none { it!=today }) item { Text("Todavía no hay cierres de días anteriores.",color=androidx.compose.ui.graphics.Color(0xFFB8BEC5)) }
+                        }
+                    }
+                    6 -> {
                         SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓")
                         Text("Respaldo automático en este teléfono",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         Text("La aplicación guarda automáticamente una sola copia de seguridad con tus artículos, clientes, ventas y cuentas de fiado. Cada actualización reemplaza el archivo anterior para no llenar la memoria.")
