@@ -357,20 +357,22 @@ fun TiendaApp(ctx: Context) {
                         Text("Saldo pendiente: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                         Text("Clientes con deuda: ${credits.count { it.balance > 0.009 }}")
                         LazyColumn(Modifier.weight(1f)) {
-                            items(credits.filter { it.balance > 0.009 },key={it.id}) { c ->
+                            items(credits,key={it.id}) { c ->
                                 ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                         Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                        Text(if(c.balance > 0.009) "PENDIENTE" else "CANCELADO",fontWeight=FontWeight.Bold,color=if(c.balance > 0.009) androidx.compose.ui.graphics.Color(0xFFFFB74D) else androidx.compose.ui.graphics.Color(0xFF34D399))
                                         Text("Fecha: ${c.date} · Total: ${cash(c.total)}")
+                                        if(c.phoneNumber.isNotBlank()) Text("WhatsApp: ${c.phoneNumber}")
                                         Text("Abonado: ${cash(c.paid)}",color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         Text("Debe: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
                                         c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
-                                        c.payments.forEach { Text("Abono ${c.payments.indexOf(it)+1}: ${it.date} — ${cash(it.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar abono") }
+                                        c.payments.forEachIndexed { index,p -> Text("Abono ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
+                                        if(c.balance > 0.009) Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar abono") }
                                     }
                                 }
                             }
-                            if(credits.none { it.balance > 0.009 }) item { Text("No hay cuentas pendientes. ¡Todo al día!") }
+                            if(credits.isEmpty()) item { Text("Todavía no hay deudores registrados.") }
                         }
                         if(paymentAccount!=null) {
                             AlertDialog(
