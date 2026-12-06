@@ -155,7 +155,8 @@ fun TiendaApp(ctx: Context) {
 
     fun storeProducts(v: List<Product>) {
         products=v
-        // Mantiene sincronizados los artículos que ya están en la compra abierta.
+        // Solo se actualiza el carrito abierto. Ventas y fiados guardados son
+        // comprobantes históricos: sus nombres, unidades y precios no se recalculan.
         cart=cart.mapNotNull { line ->
             val current=line.productId?.let { id -> v.firstOrNull { it.id==id } }
             if(line.productId!=null && current==null) null
@@ -375,16 +376,20 @@ fun TiendaApp(ctx: Context) {
                                         if(phoneNumber.isNotBlank() && old.phoneNumber.isNotBlank()) old.phoneNumber.filter(Char::isDigit)==phoneNumber.filter(Char::isDigit)
                                         else old.customerName.trim().equals(customerName.trim(),ignoreCase=true)
                                     }
+                                    // Congela cada artículo con el precio vigente al momento del fiado.
+                                    // Se elimina productId para impedir que futuras ediciones del catálogo
+                                    // puedan vincular o modificar este registro histórico.
+                                    val creditLines=cart.map { it.copy(productId=null) }
                                     val account=if(existing!=null) existing.copy(
                                         customerName=customerName.trim(),
                                         date=date,
-                                        lines=existing.lines+cart,
+                                        lines=existing.lines+creditLines,
                                         total=existing.total+total,
                                         paid=existing.paid+paid,
                                         balance=existing.balance+(total-paid),
                                         payments=existing.payments+(if(paid>0) listOf(CreditPayment(date,paid)) else emptyList()),
                                         phoneNumber=phoneNumber.ifBlank { existing.phoneNumber }
-                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,cart,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),phoneNumber)
+                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),phoneNumber)
                                     val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
                                     storeCredits(updatedCredits);val receipt=receiptText(date,account.customerName,cart,total,"FIADO",paid,account.balance);val destination=phoneNumber.ifBlank { account.phoneNumber };cart=emptyList();received="";customerName="";phoneNumber="";notice="Fiado agregado a la cuenta. Deuda acumulada: ${cash(account.balance)}";if(destination.isNotBlank()) sendWhatsApp(destination,receipt) else notice="Fiado agregado. Ingresa WhatsApp para enviar la boleta"
                                 }
@@ -397,6 +402,7 @@ fun TiendaApp(ctx: Context) {
                         SectionBanner("FIADOS Y CUENTAS POR COBRAR","Controla deudas y abonos de tus clientes",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
                         Text("Saldo pendiente: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                         Text("Clientes con deuda: ${credits.count { it.balance > 0.009 }}")
+                        Text("Cada compra fiada conserva su precio del día. Si cambias el precio de un artículo, solo se aplicará a los nuevos fiados; las compras anteriores no se modifican.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFCBD0D5))
                         LazyColumn(Modifier.weight(1f)) {
                             items(credits,key={it.id}) { c ->
                                 ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
