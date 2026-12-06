@@ -121,6 +121,44 @@ private suspend fun fetchPublicCatalog(): List<Product> = withContext(Dispatcher
     }
 }
 
+
+private fun productPicture(name: String): String {
+    val value = name.lowercase(Locale.ROOT)
+    return when {
+        "arroz" in value -> "🍚"
+        "azucar" in value || "azúcar" in value -> "🍬"
+        "fideo" in value || "pasta" in value || "tallar" in value -> "🍝"
+        "aceite" in value -> "🫗"
+        "leche" in value -> "🥛"
+        "huevo" in value -> "🥚"
+        "pan" in value -> "🍞"
+        "atun" in value || "atún" in value -> "🐟"
+        "sal" in value -> "🧂"
+        "cafe" in value || "café" in value -> "☕"
+        "galleta" in value -> "🍪"
+        "papa" in value -> "🥔"
+        "cebolla" in value -> "🧅"
+        "tomate" in value -> "🍅"
+        "pollo" in value -> "🍗"
+        "jabón" in value || "jabon" in value -> "🧼"
+        "detergente" in value -> "🫧"
+        else -> "🛍️"
+    }
+}
+
+@Composable
+private fun ProductThumbnail(name: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
+    Surface(
+        modifier = Modifier.size(size),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(productPicture(name), style = MaterialTheme.typography.headlineMedium)
+        }
+    }
+}
+
 @Composable
 fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     val context = LocalContext.current
@@ -196,9 +234,10 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                ProductThumbnail(product.name)
                                 Column(Modifier.weight(1f)) {
                                     Text(product.name, fontWeight = FontWeight.Bold)
                                     Text("${product.unit} · ${product.category}", style = MaterialTheme.typography.bodySmall)
@@ -225,12 +264,18 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                     Text("Todavía no agregaste productos.")
                 } else {
                     cartProducts.forEach { product ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(product.name, fontWeight = FontWeight.Bold)
-                                Text("${cart[product.id]} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}", style = MaterialTheme.typography.bodySmall)
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ProductThumbnail(product.name, 52.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(product.name, fontWeight = FontWeight.Bold)
+                                    Text("${cart[product.id]} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = { cart.remove(product.id) }) { Text("Quitar") }
                             }
-                            TextButton(onClick = { cart.remove(product.id) }) { Text("Quitar") }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
