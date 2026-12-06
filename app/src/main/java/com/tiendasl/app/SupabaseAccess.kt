@@ -2,6 +2,7 @@ package com.tiendasl.app
 
 import android.content.Intent
 import android.net.Uri
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 private const val SUPABASE_URL = "https://jswbzmmfdktoujwpdqhu.supabase.co"
 private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tJvkU5TCojM1x7YIVAHTNg_GOpealra"
@@ -78,6 +80,20 @@ private suspend fun fetchPublicCatalog(): List<Product> = withContext(Dispatcher
 @Composable
 fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     val context = LocalContext.current
+    var speechReady by remember { mutableStateOf(false) }
+    val speechEngine = remember {
+        TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                speechReady = true
+            }
+        }
+    }
+    DisposableEffect(speechEngine) {
+        onDispose {
+            speechEngine.stop()
+            speechEngine.shutdown()
+        }
+    }
     var username by remember { mutableStateOf("Bicenta") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -180,7 +196,21 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                             }
                             val order = "Hola, soy $name. Quisiera realizar este pedido en Tienda San Luis:\n\n$detail\n\nTOTAL: ${publicCash(total)}\n\nPor favor, confirmen si pueden alistar mi pedido. Gracias."
                             val url = "https://wa.me/$WHATSAPP_NUMBER?text=${Uri.encode(order)}"
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                if (speechReady) {
+                                    speechEngine.language = Locale("es", "PE")
+                                    speechEngine.setSpeechRate(0.94f)
+                                    speechEngine.speak(
+                                        "Gracias por elegir Tienda San Luis. Para completar tu pedido, confirma el envío por WhatsApp. Te responderemos a la brevedad posible. También puedes acercarte a nuestra tienda para recogerlo. Muchas gracias por tu preferencia.",
+                                        TextToSpeech.QUEUE_FLUSH,
+                                        null,
+                                        "tienda_san_luis_gracias"
+                                    )
+                                }
+                            }.onFailure {
+                                message = "No se pudo abrir WhatsApp: ${it.message}"
+                            }
                         },
                         enabled = customerName.isNotBlank() && cartProducts.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth()
