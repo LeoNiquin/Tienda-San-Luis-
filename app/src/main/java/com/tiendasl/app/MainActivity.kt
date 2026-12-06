@@ -687,46 +687,59 @@ fun TiendaApp(ctx: Context) {
                     }
                     5 -> {
                         val dayFormat=SimpleDateFormat("dd/MM/yyyy",Locale("es","PE")).apply { timeZone=TimeZone.getTimeZone("America/Lima") }
-                        val today=dayFormat.format(Date(clockTick))
-                        fun dayOf(value:String)=value.take(10)
-                        val dayKeys=(sales.map { dayOf(it.date) }+credits.flatMap { it.creditSales.map { x -> dayOf(x.date) } }+credits.flatMap { it.payments.map { x -> dayOf(x.date) } }).distinct().sortedByDescending { runCatching { dayFormat.parse(it)?.time ?: 0L }.getOrDefault(0L) }
-                        val todaySales=sales.filter { dayOf(it.date)==today }.sumOf { it.total }
-                        val todayCredit=credits.sumOf { c -> c.creditSales.filter { dayOf(it.date)==today }.sumOf { it.amount } }
-                        val todayPayments=credits.sumOf { c -> c.payments.filter { dayOf(it.date)==today }.sumOf { it.amount } }
-                        val todayCash=todaySales+todayPayments
+                        val monthFormat=SimpleDateFormat("MMMM yyyy",Locale("es","PE")).apply { timeZone=TimeZone.getTimeZone("America/Lima") }
+                        val todayDate=Date(clockTick)
+                        val today=dayFormat.format(todayDate)
+                        fun periodKey(value:String):Int {
+                            val parsed=runCatching { dayFormat.parse(value.take(10)) }.getOrNull() ?: return 0
+                            val cal=java.util.Calendar.getInstance(TimeZone.getTimeZone("America/Lima"),Locale("es","PE"));cal.time=parsed
+                            return cal.get(java.util.Calendar.YEAR)*1000+(cal.get(java.util.Calendar.MONTH)+1)*2+if(cal.get(java.util.Calendar.DAY_OF_MONTH)<=15) 1 else 2
+                        }
+                        fun periodLabel(key:Int):String {
+                            val year=key/1000;val month=(key%1000)/2;val half=key%2
+                            val cal=java.util.Calendar.getInstance(TimeZone.getTimeZone("America/Lima"),Locale("es","PE"));cal.set(year,month-1,1)
+                            val monthName=monthFormat.format(cal.time)
+                            return if(half==1) "1 al 15 de "+monthName else "16 al "+cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)+" de "+monthName
+                        }
+                        val currentKey=periodKey(today)
+                        val periodKeys=(sales.map { periodKey(it.date) }+credits.flatMap { it.creditSales.map { x -> periodKey(x.date) } }+credits.flatMap { it.payments.map { x -> periodKey(x.date) } }+listOf(currentKey)).filter { it>0 }.distinct().sortedDescending()
+                        val periodSales=sales.filter { periodKey(it.date)==currentKey }.sumOf { it.total }
+                        val periodCredit=credits.sumOf { c -> c.creditSales.filter { periodKey(it.date)==currentKey }.sumOf { it.amount } }
+                        val periodPayments=credits.sumOf { c -> c.payments.filter { periodKey(it.date)==currentKey }.sumOf { it.amount } }
+                        val periodCash=periodSales+periodPayments
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             item {
-                                SectionBanner("CIERRE DE CAJA","Resumen automático · cambio de día a las 00:00",miningYellow,"S/")
+                                SectionBanner("CIERRE DE CAJA QUINCENAL","Resumen automático · dos cierres al mes",miningYellow,"S/")
                                 Animated3DCard(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Text("HOY · "+today,fontWeight=FontWeight.Bold,color=miningYellow)
+                                        Text("PERÍODO ACTUAL · "+periodLabel(currentKey),fontWeight=FontWeight.Bold,color=miningYellow)
                                         Text("DINERO INGRESADO A CAJA",style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
-                                        Text(cash(todayCash),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        Text(cash(periodCash),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         HorizontalDivider()
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Ventas al contado");Text(cash(todaySales),fontWeight=FontWeight.Bold) }
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Abonos de fiados");Text(cash(todayPayments),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Ventas fiadas");Text(cash(todayCredit),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Ventas al contado");Text(cash(periodSales),fontWeight=FontWeight.Bold) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Abonos de fiados");Text(cash(periodPayments),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Ventas fiadas");Text(cash(periodCredit),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
                                         HorizontalDivider()
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("VENTA TOTAL DEL DÍA",fontWeight=FontWeight.Bold);Text(cash(todaySales+todayCredit),fontWeight=FontWeight.Black,color=miningYellow) }
-                                        Text("El cierre cambia automáticamente al comenzar un nuevo día. Los días anteriores quedan guardados en el historial.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("VENTA TOTAL DEL PERÍODO",fontWeight=FontWeight.Bold);Text(cash(periodSales+periodCredit),fontWeight=FontWeight.Black,color=miningYellow) }
+                                        Text("La aplicación registra los movimientos diariamente y consolida el cierre del 1 al 15 y del 16 al último día del mes. No crea reportes diarios.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
                                     }
                                 }
-                                Text("HISTORIAL DE CIERRES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=miningYellow)
+                                Text("HISTORIAL DE CIERRES QUINCENALES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=miningYellow)
                             }
-                            items(dayKeys.filter { it!=today }) { day ->
-                                val paidSales=sales.filter { dayOf(it.date)==day }.sumOf { it.total }
-                                val creditSales=credits.sumOf { c -> c.creditSales.filter { dayOf(it.date)==day }.sumOf { it.amount } }
-                                val payments=credits.sumOf { c -> c.payments.filter { dayOf(it.date)==day }.sumOf { it.amount } }
+                            items(periodKeys.filter { it!=currentKey }) { key ->
+                                val paidSales=sales.filter { periodKey(it.date)==key }.sumOf { it.total }
+                                val creditSales=credits.sumOf { c -> c.creditSales.filter { periodKey(it.date)==key }.sumOf { it.amount } }
+                                val payments=credits.sumOf { c -> c.payments.filter { periodKey(it.date)==key }.sumOf { it.amount } }
                                 Card(colors=CardDefaults.cardColors(containerColor=panel),modifier=Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                        Text(day,fontWeight=FontWeight.Bold,color=miningYellow)
+                                        Text(periodLabel(key),fontWeight=FontWeight.Bold,color=miningYellow)
                                         Text("Ingresó a caja: "+cash(paidSales+payments),fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         Text("Contado: "+cash(paidSales)+" · Abonos: "+cash(payments))
                                         Text("Fiado: "+cash(creditSales)+" · Venta total: "+cash(paidSales+creditSales),style=MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
-                            if(dayKeys.none { it!=today }) item { Text("Todavía no hay cierres de días anteriores.",color=androidx.compose.ui.graphics.Color(0xFFB8BEC5)) }
+                            if(periodKeys.none { it!=currentKey }) item { Text("Todavía no hay cierres quincenales anteriores.",color=androidx.compose.ui.graphics.Color(0xFFB8BEC5)) }
                         }
                     }
                     6 -> {
