@@ -30,6 +30,8 @@ import java.util.Locale
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado")
+data class CreditPayment(val date: String, val amount: Double)
+data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList())
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,6 +95,18 @@ fun TiendaApp(ctx: Context) {
             Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"))
         }
     }.getOrDefault(emptyList())
+    fun readCredits(): List<CreditAccount> = runCatching {
+        val a=JSONArray(prefs.getString("credits","[]"))
+        (0 until a.length()).map { i ->
+            val o=a.getJSONObject(i); val ls=o.getJSONArray("lines"); val ps=o.optJSONArray("payments") ?: JSONArray()
+            val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
+            val payments=(0 until ps.length()).map { j -> ps.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } }
+            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments)
+        }
+    }.getOrDefault(emptyList())
+    var credits by remember { mutableStateOf(readCredits()) }
+    var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
+    var paymentAmount by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(readProducts()) }
     var sales by remember { mutableStateOf(readSales()) }
     var page by remember { mutableIntStateOf(0) }
@@ -124,10 +138,18 @@ fun TiendaApp(ctx: Context) {
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
     }
     fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
+    fun storeCredits(v: List<CreditAccount>) {
+        credits=v
+        prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
+            put(JSONObject().put("id",c.id).put("customerName",c.customerName).put("date",c.date).put("total",c.total).put("paid",c.paid).put("balance",c.balance)
+                .put("lines",JSONArray().apply { c.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })
+                .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
+        } }.toString()).apply()
+    }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) runCatching {
-            val root=JSONObject().put("products",JSONArray(prefs.getString("products","[]"))).put("sales",JSONArray(prefs.getString("sales","[]")))
+            val root=JSONObject().put("products",JSONArray(prefs.getString("products","[]"))).put("sales",JSONArray(prefs.getString("sales","[]"))).put("credits",JSONArray(prefs.getString("credits","[]")))
             ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(root.toString(2)) }
             notice="Respaldo exportado"
         }.onFailure { notice="Error al exportar: ${it.message}" }
@@ -139,7 +161,16 @@ fun TiendaApp(ctx: Context) {
             val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit"),o.optString("category","Otros")) } }
             storeProducts(parsed)
             val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado")) } }
-            storeSales(restored); notice="Importados ${parsed.size} artículos"
+            storeSales(restored)
+            val ca=root.optJSONArray("credits") ?: JSONArray()
+            val restoredCredits=(0 until ca.length()).map { i -> ca.getJSONObject(i).let { o ->
+                val la=o.getJSONArray("lines"); val pa=o.optJSONArray("payments") ?: JSONArray()
+                CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),
+                    (0 until la.length()).map { j -> la.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },
+                    o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),
+                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } })
+            } }
+            storeCredits(restoredCredits); notice="Importados ${parsed.size} artículos y ${restoredCredits.size} fiados"
         }.onFailure { notice="Archivo inválido: ${it.message}" }
     }
 
@@ -165,7 +196,7 @@ fun TiendaApp(ctx: Context) {
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=coal)
             ) },
             bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
-                listOf("Artículos","Precios","Calculadora","Ventas","Respaldo").forEachIndexed { i,t ->
+                listOf("Artículos","Precios","Calculadora","Ventas","Fiados","Respaldo").forEachIndexed { i,t ->
                     NavigationBarItem(selected=page==i,onClick={tapSound();page=i},icon={},
                         label={Text(t,style=MaterialTheme.typography.labelSmall)},
                         colors=NavigationBarItemDefaults.colors(
@@ -279,11 +310,68 @@ fun TiendaApp(ctx: Context) {
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
                         OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                         received.replace(",",".").toDoubleOrNull()?.let { Text(if(it>=total) "Vuelto: ${cash(it-total)}" else "Falta: ${cash(total-it)}") }
-                        Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total,customerName.trim().ifBlank { "Cliente no especificado" }))+sales);cart=emptyList();received="";customerName="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
+                            Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total,customerName.trim().ifBlank { "Cliente no especificado" }))+sales);cart=emptyList();received="";customerName="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Guardar venta") }
+                            OutlinedButton(onClick={
+                                tapSound()
+                                val paid=received.replace(",",".").toDoubleOrNull() ?: 0.0
+                                if(cart.isEmpty()) notice="Agrega productos"
+                                else if(customerName.isBlank()) notice="Escribe el nombre del cliente para registrar el fiado"
+                                else if(paid<0 || paid>total) notice="El abono debe estar entre S/ 0.00 y el total"
+                                else {
+                                    val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
+                                    val account=CreditAccount(System.currentTimeMillis(),customerName.trim(),date,cart,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList())
+                                    storeCredits(listOf(account)+credits);cart=emptyList();received="";customerName="";notice="Fiado registrado. Pendiente: ${cash(account.balance)}"
+                                }
+                            },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Dejar fiado") }
+                        }
                         TextButton(onClick={cart=emptyList();received=""}) { Text("Vaciar compra") }
                     }
                     3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
-                    4 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
+                    4 -> {
+                        SectionBanner("FIADOS Y CUENTAS POR COBRAR","Controla deudas y abonos de tus clientes",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
+                        Text("Saldo pendiente: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
+                        Text("Clientes con deuda: ${credits.count { it.balance > 0.009 }}")
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(credits.filter { it.balance > 0.009 },key={it.id}) { c ->
+                                ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                        Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                        Text("Fecha: ${c.date} · Total: ${cash(c.total)}")
+                                        Text("Abonado: ${cash(c.paid)}",color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        Text("Debe: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
+                                        c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
+                                        c.payments.forEach { Text("Abono ${c.payments.indexOf(it)+1}: ${it.date} — ${cash(it.amount)}",style=MaterialTheme.typography.bodySmall) }
+                                        Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar abono") }
+                                    }
+                                }
+                            }
+                            if(credits.none { it.balance > 0.009 }) item { Text("No hay cuentas pendientes. ¡Todo al día!") }
+                        }
+                        if(paymentAccount!=null) {
+                            AlertDialog(
+                                onDismissRequest={paymentAccount=null},
+                                title={Text("Registrar abono — ${paymentAccount!!.customerName}")},
+                                text={Column {
+                                    Text("Saldo pendiente: ${cash(paymentAccount!!.balance)}")
+                                    OutlinedTextField(paymentAmount,{paymentAmount=it},label={Text("Monto del abono (S/)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+                                }},
+                                confirmButton={TextButton(onClick={
+                                    val amount=paymentAmount.replace(",",".").toDoubleOrNull()
+                                    val current=paymentAccount
+                                    if(amount==null || amount<=0) notice="Ingresa un abono válido"
+                                    else if(current!=null && amount>current.balance+0.001) notice="El abono supera la deuda pendiente"
+                                    else if(current!=null) {
+                                        val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
+                                        storeCredits(credits.map { if(it.id==current.id) it.copy(paid=it.paid+amount,balance=(it.balance-amount).coerceAtLeast(0.0),payments=it.payments+CreditPayment(date,amount)) else it })
+                                        notice="Abono registrado correctamente";paymentAccount=null
+                                    }
+                                }) { Text("Guardar abono") }},
+                                dismissButton={TextButton(onClick={paymentAccount=null}) { Text("Cancelar") }}
+                            )
+                        }
+                    }
+                    5 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
             }
