@@ -6,6 +6,7 @@ import android.media.ToneGenerator
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -184,6 +185,8 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var catalogSearch by remember { mutableStateOf("") }
+    var selectedCatalogCategory by remember { mutableStateOf("Todas") }
     var catalogLoading by remember { mutableStateOf(true) }
     var customerName by remember { mutableStateOf("") }
     var customerPhone by remember { mutableStateOf("") }
@@ -204,6 +207,12 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
         }
     }
 
+    val catalogCategories = listOf("Todas") + products.map { it.category.ifBlank { "Otros" } }.distinct().sorted()
+    val visibleCatalogProducts = products.filter { product ->
+        val matchesName = product.name.contains(catalogSearch.trim(), ignoreCase = true)
+        val matchesCategory = selectedCatalogCategory == "Todas" || product.category.equals(selectedCatalogCategory, ignoreCase = true)
+        matchesName && matchesCategory
+    }
     val cartProducts = products.filter { (cart[it.id] ?: 0) > 0 }
     val total = cartProducts.sumOf { it.price * (cart[it.id] ?: 0) }
 
@@ -227,7 +236,22 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                 } else if (products.isEmpty()) {
                     Text("Todavía no hay artículos publicados. El catálogo se mostrará aquí cuando se registren los productos en la nube.")
                 } else {
-                    products.forEach { product ->
+                    OutlinedTextField(
+                        value = catalogSearch,
+                        onValueChange = { catalogSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Buscar producto") },
+                        placeholder = { Text("Arroz, azúcar, fideos...") }
+                    )
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        catalogCategories.forEach { categoryName ->
+                            FilterChip(selected = selectedCatalogCategory == categoryName, onClick = { selectedCatalogCategory = categoryName }, label = { Text(categoryName) })
+                        }
+                    }
+                    Text("${visibleCatalogProducts.size} producto(s) encontrado(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+                    if (visibleCatalogProducts.isEmpty()) Text("No encontramos productos con esa búsqueda. Prueba otro nombre o categoría.")
+                    visibleCatalogProducts.forEach { product ->
                         Card(
                             Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
