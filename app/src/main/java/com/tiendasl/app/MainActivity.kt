@@ -33,7 +33,7 @@ data class Customer(val id: Long, val name: String)
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "")
 data class CreditPayment(val date: String, val amount: Double)
-data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "")
+data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "")
 
 
 class MainActivity : ComponentActivity() {
@@ -129,7 +129,7 @@ fun TiendaApp(ctx: Context) {
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines"); val ps=o.optJSONArray("payments") ?: JSONArray()
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
             val payments=(0 until ps.length()).map { j -> ps.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } }
-            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments,o.optString("phoneNumber",""))
+            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments,o.optString("phoneNumber",""),o.optString("cancelledAt",""))
         }
     }.getOrDefault(emptyList())
     var credits by remember { mutableStateOf(readCredits()) }
@@ -200,7 +200,7 @@ fun TiendaApp(ctx: Context) {
         prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
             put(JSONObject().put("id",c.id).put("customerName",c.customerName).put("phoneNumber",c.phoneNumber).put("date",c.date).put("total",c.total).put("paid",c.paid).put("balance",c.balance)
                 .put("lines",JSONArray().apply { c.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })
-                .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
+                .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }).put("cancelledAt",c.cancelledAt))
         } }.toString()).apply()
         writeAutomaticBackup()
     }
@@ -226,7 +226,7 @@ fun TiendaApp(ctx: Context) {
                 CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),
                     (0 until la.length()).map { j -> la.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },
                     o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),
-                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""))
+                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""),o.optString("cancelledAt",""))
             } }
             storeCredits(restoredCredits)
             val restoredCustomers=(0 until customerArray.length()).map { i -> customerArray.getJSONObject(i).let { o -> Customer(o.getLong("id"),o.getString("name")) } }
@@ -381,10 +381,7 @@ fun TiendaApp(ctx: Context) {
                                 else if(paid<0 || paid>total) notice="El abono debe estar entre S/ 0.00 y el total"
                                 else {
                                     val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                    val existing=credits.firstOrNull { old ->
-                                        if(phoneNumber.isNotBlank() && old.phoneNumber.isNotBlank()) old.phoneNumber.filter(Char::isDigit)==phoneNumber.filter(Char::isDigit)
-                                        else old.customerName.trim().equals(customerName.trim(),ignoreCase=true)
-                                    }
+                                    val existing=credits.firstOrNull { old -> old.balance > 0.009 && old.customerName.trim().equals(customerName.trim(),ignoreCase=true) }
                                     // Congela cada artículo con el precio vigente al momento del fiado.
                                     // Se elimina productId para impedir que futuras ediciones del catálogo
                                     // puedan vincular o modificar este registro histórico.
@@ -397,7 +394,7 @@ fun TiendaApp(ctx: Context) {
                                         paid=existing.paid+paid,
                                         balance=existing.balance+(total-paid),
                                         payments=existing.payments+(if(paid>0) listOf(CreditPayment(date,paid)) else emptyList()),
-                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList())
+                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,paid,(total-paid).coerceAtLeast(0.0),if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),cancelledAt=if(total-paid<=0.009) date else "")
                                     val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
                                     storeCredits(updatedCredits); if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers); cart=emptyList();received="";customerName="";phoneNumber="";notice="Fiado agregado a la cuenta. Deuda acumulada: ${cash(account.balance)}"
                                 }
@@ -434,21 +431,38 @@ fun TiendaApp(ctx: Context) {
                         Text("Clientes con deuda: ${credits.count { it.balance > 0.009 }}")
                         Text("Cada compra fiada conserva su precio del día. Si cambias el precio de un artículo, solo se aplicará a los nuevos fiados; las compras anteriores no se modifican.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFCBD0D5))
                         LazyColumn(Modifier.weight(1f)) {
-                            items(credits,key={it.id}) { c ->
+                            item { Text("FIADOS PENDIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
+                            items(credits.filter { it.balance > 0.009 },key={it.id}) { c ->
                                 ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                         Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                        Text(if(c.balance > 0.009) "PENDIENTE" else "CANCELADO",fontWeight=FontWeight.Bold,color=if(c.balance > 0.009) androidx.compose.ui.graphics.Color(0xFFFFB74D) else androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        Text("PENDIENTE",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
                                         Text("Fecha: ${c.date} · Total: ${cash(c.total)}")
                                         Text("Abonado: ${cash(c.paid)}",color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         Text("Debe: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
                                         c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
                                         c.payments.forEachIndexed { index,p -> Text("Abono ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        if(c.balance > 0.009) Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar abono") }
+                                        Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar abono") }
                                     }
                                 }
                             }
-                            if(credits.isEmpty()) item { Text("Todavía no hay deudores registrados.") }
+                            if(credits.none { it.balance > 0.009 }) item { Text("No hay deudas pendientes.") }
+                            item { HorizontalDivider(); Text("FIADOS CANCELADOS · HISTORIAL",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                            items(credits.filter { it.balance <= 0.009 },key={it.id}) { c ->
+                                ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                        Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                        Text("CANCELADO",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        Text("Fecha del fiado: ${c.date}")
+                                        Text("Cancelado: ${c.cancelledAt.ifBlank { c.date }}")
+                                        Text("Total: ${cash(c.total)} · Pagado: ${cash(c.paid)}")
+                                        Text("Saldo: ${cash(0.0)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
+                                        c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
+                                        c.payments.forEachIndexed { index,p -> Text("Pago ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
+                                    }
+                                }
+                            }
+                            if(credits.isEmpty()) item { Text("Todavía no hay fiados registrados.") }
                         }
                         if(paymentAccount!=null) {
                             AlertDialog(
@@ -465,7 +479,7 @@ fun TiendaApp(ctx: Context) {
                                     else if(current!=null && amount>current.balance+0.001) notice="El abono supera la deuda pendiente"
                                     else if(current!=null) {
                                         val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                        storeCredits(credits.map { if(it.id==current.id) it.copy(paid=it.paid+amount,balance=(it.balance-amount).coerceAtLeast(0.0),payments=it.payments+CreditPayment(date,amount)) else it })
+                                        storeCredits(credits.map { if(it.id==current.id) { val newBalance=(it.balance-amount).coerceAtLeast(0.0); it.copy(paid=it.paid+amount,balance=newBalance,payments=it.payments+CreditPayment(date,amount),cancelledAt=if(newBalance<=0.009) date else "") } else it })
                                         notice="Abono registrado correctamente";paymentAccount=null
                                     }
                                 }) { Text("Guardar abono") }},
