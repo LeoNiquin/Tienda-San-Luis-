@@ -65,10 +65,40 @@ data class Sale(val date: String, val lines: List<Line>, val total: Double, val 
 data class CreditPayment(val date: String, val amount: Double)
 data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "", val creditSales: List<CreditPayment> = emptyList())
 
+private fun writeStoreBackup(context: Context) {
+    val prefs=context.getSharedPreferences("tienda_san_luis",Context.MODE_PRIVATE)
+    val root=JSONObject().put("backupVersion",2).put("savedAt",System.currentTimeMillis())
+        .put("cloudRevision",prefs.getLong("cloud_snapshot_revision",0L))
+        .put("cloudSyncPending",prefs.getBoolean("cloud_snapshot_pending",false))
+        .put("pendingSalesSync",JSONArray(prefs.getString("pending_sales_sync","[]")))
+        .put("products",JSONArray(prefs.getString("products","[]")))
+        .put("sales",JSONArray(prefs.getString("sales","[]")))
+        .put("credits",JSONArray(prefs.getString("credits","[]")))
+        .put("customers",JSONArray(prefs.getString("customers","[]")))
+    val dir=context.filesDir
+    val target=java.io.File(dir,"tienda_san_luis_backup.json")
+    val temp=java.io.File(dir,"tienda_san_luis_backup.tmp")
+    val previous=java.io.File(dir,"tienda_san_luis_backup.previous")
+    temp.writeText(root.toString(),Charsets.UTF_8)
+    if(previous.exists()) previous.delete()
+    if(target.exists() && !target.renameTo(previous)) error("No se pudo proteger el respaldo anterior")
+    if(!temp.renameTo(target)) {
+        if(previous.exists()) previous.renameTo(target)
+        error("No se pudo finalizar el respaldo nuevo")
+    }
+    if(previous.exists()) previous.delete()
+    prefs.edit().putLong("backup_last_saved",System.currentTimeMillis()).remove("backup_last_error").commit()
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { TiendaApp(this) }
+    }
+
+    override fun onStop() {
+        runCatching { writeStoreBackup(this) }
+        super.onStop()
     }
 }
 
@@ -158,27 +188,10 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         }
     }.getOrDefault(emptyList())
     fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name"),it.optString("phoneNumber","")) } } }.getOrDefault(emptyList())
-    // Mantiene un único respaldo automático: cada guardado reemplaza el archivo anterior.
+    // Actualiza una copia local segura; también se ejecuta desde Activity.onStop().
     fun writeAutomaticBackup() {
-        runCatching {
-            val root=JSONObject()
-                .put("backupVersion",1)
-                .put("savedAt",System.currentTimeMillis())
-                .put("products",JSONArray(prefs.getString("products","[]")))
-                .put("sales",JSONArray(prefs.getString("sales","[]")))
-                .put("credits",JSONArray(prefs.getString("credits","[]")))
-                .put("customers",JSONArray(prefs.getString("customers","[]")))
-            val target=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
-            val temp=java.io.File(ctx.filesDir,"tienda_san_luis_backup.tmp")
-            temp.writeText(root.toString(),Charsets.UTF_8)
-            if(target.exists() && !target.delete()) error("No se pudo reemplazar el respaldo anterior")
-            if(!temp.renameTo(target)) {
-                temp.copyTo(target,overwrite=true)
-                temp.delete()
-            }
-            prefs.edit().putLong("backup_last_saved",System.currentTimeMillis()).apply()
-        }.onFailure {
-            prefs.edit().putString("backup_last_error",it.message ?: "Error de respaldo").apply()
+        runCatching { writeStoreBackup(ctx) }.onFailure {
+            prefs.edit().putString("backup_last_error",it.message ?: "Error de respaldo").commit()
         }
     }
 
