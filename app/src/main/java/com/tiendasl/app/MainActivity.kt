@@ -51,7 +51,7 @@ fun TiendaApp(ctx: Context) {
     if (accessToken == null) {
         SupabaseAccessScreen(onLogin = { token -> accessToken = token })
     } else {
-        TiendaPrivateApp(ctx) { accessToken = null }
+        TiendaPrivateApp(ctx, accessToken!!) { accessToken = null }
     }
 }
 
@@ -136,7 +136,7 @@ private fun Animated3DCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TiendaPrivateApp(ctx: Context, onSignOut: () -> Unit) {
+private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () -> Unit) {
     val sound = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
     DisposableEffect(Unit) { onDispose { sound.release() } }
     fun tapSound() { sound.startTone(ToneGenerator.TONE_PROP_BEEP, 85) }
@@ -320,7 +320,7 @@ private fun TiendaPrivateApp(ctx: Context, onSignOut: () -> Unit) {
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=coal)
             ) },
             bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
-                val navItems = listOf("Artículos" to Icons.Filled.Inventory2, "Precios" to Icons.Filled.PriceChange, "Calculadora" to Icons.Filled.Calculate, "Ventas" to Icons.Filled.ReceiptLong, "Fiados" to Icons.Filled.CreditCard, "Caja" to Icons.Filled.AccountBalanceWallet, "Respaldo" to Icons.Filled.Backup)
+                val navItems = listOf("Artículos" to Icons.Filled.Inventory2, "Precios" to Icons.Filled.PriceChange, "Calculadora" to Icons.Filled.Calculate, "Ventas" to Icons.Filled.ReceiptLong, "Fiados" to Icons.Filled.CreditCard, "Caja" to Icons.Filled.AccountBalanceWallet, "Respaldo" to Icons.Filled.Backup, "Pedidos" to Icons.Filled.ReceiptLong)
                 navItems.forEachIndexed { i,item ->
                     val t = item.first
                     NavigationBarItem(selected=page==i,onClick={tapSound();page=i},icon={ Icon(item.second, contentDescription=t) },
@@ -376,6 +376,18 @@ private fun TiendaPrivateApp(ctx: Context, onSignOut: () -> Unit) {
                 verticalArrangement=Arrangement.spacedBy(10.dp)
             ) {
                 when(page) {
+                    7 -> {
+                        PickupOrdersAdminScreen(accessToken = accessToken, onOrderPaid = { order ->
+                            val lines = (0 until order.lines.length()).map { i ->
+                                val item = order.lines.getJSONObject(i)
+                                Line(item.optString("name"), item.optString("unit"), item.optDouble("price"), item.optDouble("quantity"))
+                            }
+                            val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
+                            storeSales(sales + Sale(date, lines, order.total, order.customerName, order.phone))
+                            successSound()
+                            notice = "Pedido #${order.id} entregado, pagado y registrado en Ventas."
+                        })
+                    }
                     0 -> {
                         Card(colors=CardDefaults.cardColors(containerColor=panel), modifier=Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(horizontal=14.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
