@@ -16,6 +16,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PriceChange
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -290,8 +297,10 @@ fun TiendaApp(ctx: Context) {
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=coal)
             ) },
             bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
-                listOf("Artículos","Precios","Calculadora","Ventas","Fiados","Respaldo").forEachIndexed { i,t ->
-                    NavigationBarItem(selected=page==i,onClick={tapSound();page=i},icon={},
+                val navItems = listOf("Artículos" to Icons.Filled.Inventory2, "Precios" to Icons.Filled.PriceChange, "Calculadora" to Icons.Filled.Calculate, "Ventas" to Icons.Filled.ReceiptLong, "Fiados" to Icons.Filled.CreditCard, "Respaldo" to Icons.Filled.Backup)
+                navItems.forEachIndexed { i,item ->
+                    val t = item.first
+                    NavigationBarItem(selected=page==i,onClick={tapSound();page=i},icon={ Icon(item.second, contentDescription=t) },
                         label={Text(t,style=MaterialTheme.typography.labelSmall)},
                         colors=NavigationBarItemDefaults.colors(
                             selectedIconColor=miningYellow,selectedTextColor=miningYellow,
