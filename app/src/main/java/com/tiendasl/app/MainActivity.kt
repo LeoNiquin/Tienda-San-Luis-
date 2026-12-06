@@ -102,10 +102,43 @@ fun TiendaApp(ctx: Context) {
         }.onFailure { notice="Archivo inválido: ${it.message}" }
     }
 
-    MaterialTheme(colorScheme=lightColorScheme(primary=androidx.compose.ui.graphics.Color(0xFF252A31),secondary=androidx.compose.ui.graphics.Color(0xFFFFD21F))) {
-        Scaffold(topBar={ TopAppBar(title={ Column { Text("TIENDA SAN LUIS",fontWeight=FontWeight.Black); Text("Control local de tu tienda",style=MaterialTheme.typography.labelSmall) } }, colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color(0xFFFFD21F))) },
-            bottomBar={ NavigationBar { listOf("Artículos","Precios","Calculadora","Ventas","Respaldo").forEachIndexed { i,t -> NavigationBarItem(selected=page==i,onClick={page=i},icon={},label={Text(t)}) } } }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(14.dp)) {
+    val coal = androidx.compose.ui.graphics.Color(0xFF111418)
+    val panel = androidx.compose.ui.graphics.Color(0xFF20262D)
+    val miningYellow = androidx.compose.ui.graphics.Color(0xFFFFD21F)
+    MaterialTheme(colorScheme=darkColorScheme(
+        primary=miningYellow, onPrimary=androidx.compose.ui.graphics.Color(0xFF171717),
+        secondary=miningYellow, onSecondary=androidx.compose.ui.graphics.Color(0xFF171717),
+        background=coal, onBackground=androidx.compose.ui.graphics.Color(0xFFF4F5F6),
+        surface=panel, onSurface=androidx.compose.ui.graphics.Color(0xFFF4F5F6),
+        surfaceVariant=androidx.compose.ui.graphics.Color(0xFF303840),
+        onSurfaceVariant=androidx.compose.ui.graphics.Color(0xFFCBD0D5),
+        error=androidx.compose.ui.graphics.Color(0xFFFF6B6B)
+    )) {
+        Scaffold(
+            containerColor=coal,
+            topBar={ TopAppBar(
+                title={ Column {
+                    Text("TIENDA SAN LUIS",fontWeight=FontWeight.Black,color=miningYellow,style=MaterialTheme.typography.titleLarge)
+                    Text("CONTROL COMERCIAL",style=MaterialTheme.typography.labelSmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                } },
+                colors=TopAppBarDefaults.topAppBarColors(containerColor=coal)
+            ) },
+            bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
+                listOf("Artículos","Precios","Calculadora","Ventas","Respaldo").forEachIndexed { i,t ->
+                    NavigationBarItem(selected=page==i,onClick={page=i},icon={},
+                        label={Text(t,style=MaterialTheme.typography.labelSmall)},
+                        colors=NavigationBarItemDefaults.colors(
+                            selectedIconColor=miningYellow,selectedTextColor=miningYellow,
+                            indicatorColor=androidx.compose.ui.graphics.Color(0xFF41472D),
+                            unselectedIconColor=androidx.compose.ui.graphics.Color(0xFF9AA1A9),
+                            unselectedTextColor=androidx.compose.ui.graphics.Color(0xFF9AA1A9)
+                        )
+                    )
+                }
+            } }
+        ) { pad ->
+            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp, vertical=14.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 when(page) {
                     0 -> {
                         Text(if(editId==null) "Agregar artículo" else "Editar artículo",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
