@@ -216,6 +216,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var searchText by remember { mutableStateOf("") }
     var filterCategory by remember { mutableStateOf("Todas") }
     var editId by remember { mutableStateOf<Long?>(null) }
+    var productToDelete by remember { mutableStateOf<Product?>(null) }
     var chosen by remember { mutableStateOf<Product?>(null) }
     var qty by remember { mutableStateOf("1") }
     var cart by remember { mutableStateOf(listOf<Line>()) }
@@ -651,7 +652,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             Button(onClick={
                                 tapSound()
                                 val p=price.replace(",",".").toDoubleOrNull()
-                                if(name.isBlank()||p==null||p<0) notice="Completa nombre y precio válido"
+                                if(name.isBlank()) notice="Escribe el nombre del artículo antes de guardarlo."
+                                else if(p==null || !p.isFinite() || p<=0.0) notice="Ingresa un precio mayor que S/ 0.00 y válido."
+                                else if(unit.isBlank()) notice="Selecciona la presentación del artículo."
                                 else {
                                     successSound()
                                     val id=editId ?: System.currentTimeMillis()
@@ -684,22 +687,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                                 unit = p.unit
                                                 category = p.category
                                             }) { Text("Editar") }
-                                            TextButton(onClick = {
-                                                tapSound()
-                                                storeProducts(products.filterNot { it.id == p.id })
-                                                notice = "Eliminando artículo del catálogo..."
-                                                productSyncScope.launch {
-                                                    runCatching { deleteAdminProductFromCloud(p.id, accessToken) }
-                                                        .onSuccess { notice = "Artículo eliminado también del catálogo público." }
-                                                        .onFailure { notice = "Se eliminó del teléfono, pero no de la nube: ${it.message}" }
-                                                }
-                                                if (editId == p.id) {
-                                                    editId = null
-                                                    name = ""
-                                                    price = ""
-                                                }
-                                                notice = "Artículo eliminado"
-                                            }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                                            TextButton(onClick = { tapSound(); productToDelete = p }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
                                         }
                                     }
                                 )
@@ -1023,6 +1011,27 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                         OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") }
                         Text("El respaldo local se mantiene actualizado en este teléfono. En otro teléfono, inicia sesión con Bicenta para recuperar la última versión de la nube. La exportación manual queda como protección adicional.",style=MaterialTheme.typography.bodySmall)
                     }
+                }
+                if(productToDelete!=null) {
+                    val target=productToDelete!!
+                    AlertDialog(
+                        onDismissRequest={tapSound();productToDelete=null},
+                        title={Text("¿Eliminar este artículo?")},
+                        text={Text("Se eliminará \"${target.name}\" del catálogo de la tienda y de la nube. Las ventas y fiados ya registrados conservarán sus datos históricos.")},
+                        confirmButton={TextButton(onClick={
+                            tapSound()
+                            storeProducts(products.filterNot { it.id==target.id })
+                            if(editId==target.id) { editId=null;name="";price="" }
+                            productToDelete=null
+                            notice="Eliminando artículo del catálogo..."
+                            productSyncScope.launch {
+                                runCatching { deleteAdminProductFromCloud(target.id,accessToken) }
+                                    .onSuccess { notice="Artículo eliminado también del catálogo público." }
+                                    .onFailure { notice="Se eliminó del teléfono, pero no de la nube: ${it.message}" }
+                            }
+                        }) { Text("Sí, eliminar") }},
+                        dismissButton={TextButton(onClick={tapSound();productToDelete=null}) { Text("Cancelar") }}
+                    )
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
             }
