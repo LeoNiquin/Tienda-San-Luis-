@@ -37,6 +37,29 @@ class MainActivity : ComponentActivity() {
 private fun cash(v: Double) = "S/ " + String.format(Locale.US, "%.2f", v)
 private fun num(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.3f", v).trimEnd('0').trimEnd('.')
 
+@Composable
+private fun SectionBanner(title: String, subtitle: String, accent: androidx.compose.ui.graphics.Color, symbol: String) {
+    ElevatedCard(
+        modifier=Modifier.fillMaxWidth(),
+        colors=CardDefaults.elevatedCardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF252B33)),
+        elevation=CardDefaults.elevatedCardElevation(defaultElevation=7.dp),
+        shape=MaterialTheme.shapes.large
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Surface(shape=MaterialTheme.shapes.large,color=accent.copy(alpha=0.18f)) {
+                Box(Modifier.size(48.dp),contentAlignment=androidx.compose.ui.Alignment.Center) {
+                    Text(symbol,color=accent,fontWeight=FontWeight.Black,style=MaterialTheme.typography.titleLarge)
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title,color=accent,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium)
+                Text(subtitle,color=androidx.compose.ui.graphics.Color(0xFFCDD2D8),style=MaterialTheme.typography.bodySmall)
+            }
+            Surface(Modifier.width(4.dp).height(38.dp),color=accent,shape=MaterialTheme.shapes.small) {}
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TiendaApp(ctx: Context) {
@@ -141,6 +164,7 @@ fun TiendaApp(ctx: Context) {
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 when(page) {
                     0 -> {
+                        SectionBanner("ARTÍCULOS", "Gestiona tu inventario", androidx.compose.ui.graphics.Color(0xFFFFC928), "◆")
                         Text(if(editId==null) "Agregar artículo" else "Editar artículo",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         OutlinedTextField(name,{name=it},label={Text("Nombre")},modifier=Modifier.fillMaxWidth())
                         OutlinedTextField(price,{price=it},label={Text("Precio en soles")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
@@ -201,6 +225,7 @@ fun TiendaApp(ctx: Context) {
                         }
                     }
                     1 -> {
+                        SectionBanner("LISTA DE PRECIOS", "Consulta rápida de tus productos", androidx.compose.ui.graphics.Color(0xFF38BDF8), "S/")
                         Text("Lista de precios",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         OutlinedTextField(searchText,{searchText=it},label={Text("Buscar artículo")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         var priceFilterExpanded by remember { mutableStateOf(false) }
@@ -221,6 +246,7 @@ fun TiendaApp(ctx: Context) {
                         }
                     }
                     2 -> {
+                        SectionBanner("CALCULADORA", "Calcula cantidades y totales", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
@@ -236,8 +262,8 @@ fun TiendaApp(ctx: Context) {
                         Button(onClick={if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total))+sales);cart=emptyList();received="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
                         TextButton(onClick={cart=emptyList();received=""}) { Text("Vaciar compra") }
                     }
-                    3 -> { Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
-                    4 -> { Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
+                    3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
+                    4 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
             }
