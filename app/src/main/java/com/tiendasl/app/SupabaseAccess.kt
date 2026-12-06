@@ -142,6 +142,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     }
     var username by remember { mutableStateOf("Bicenta") }
     var password by remember { mutableStateOf("") }
+    var showAccessDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
@@ -179,6 +180,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                 Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { showAccessDialog = true }) { Text("🔒 ACCESO", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) } }
                 Text("TIENDA SAN LUIS", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                 Text("CATÁLOGO Y PEDIDOS", fontWeight = FontWeight.Bold)
                 Text("Consulta los precios, agrega tus productos al carrito y envía tu pedido por WhatsApp.")
@@ -267,29 +269,37 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                     Text("Primero confirma el envío en WhatsApp. Después vuelve a esta pantalla y confirma para registrar el pedido en la tienda.", style = MaterialTheme.typography.bodySmall)
                 }
 
-                HorizontalDivider()
-                Text("ACCESO DEL ADMINISTRADOR", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Usuario") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Contraseña") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(
-                    onClick = { busy = true; message = "" },
-                    enabled = !busy && password.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (busy) "CONECTANDO..." else "INGRESAR A MI TIENDA") }
-                LaunchedEffect(busy) {
-                    if (busy) {
-                        try {
-                            val token = signInSupabase(username, password)
-                            onLogin(token)
-                        } catch (error: Exception) {
-                            message = error.message ?: "No se pudo iniciar sesión."
-                        } finally {
-                            busy = false
-                        }
+                Text("El catálogo y los pedidos son públicos. Para administrar la tienda, utiliza el botón ACCESO de la esquina superior.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+
+            }
+        }
+        if (showAccessDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!busy) showAccessDialog = false },
+                title = { Text("ACCESO A TIENDA SAN LUIS", fontWeight = FontWeight.Black) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Ingresa tus credenciales para administrar la tienda.")
+                        OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Usuario") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Contraseña") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
                     }
+                },
+                confirmButton = { Button(onClick = { busy = true; message = "" }, enabled = !busy && username.isNotBlank() && password.isNotBlank()) { Text(if (busy) "CONECTANDO..." else "INGRESAR") } },
+                dismissButton = { TextButton(onClick = { showAccessDialog = false; password = ""; message = "" }, enabled = !busy) { Text("CANCELAR") } }
+            )
+        }
+        LaunchedEffect(busy) {
+            if (busy) {
+                try {
+                    val token = signInSupabase(username, password)
+                    onLogin(token)
+                    showAccessDialog = false
+                } catch (error: Exception) {
+                    message = error.message ?: "No se pudo iniciar sesión."
+                } finally {
+                    busy = false
                 }
-                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
-                Text("El catálogo y los pedidos son públicos. Las ventas, clientes, fiados, pagos y caja solo aparecen al ingresar como administrador.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
             }
         }
     }
