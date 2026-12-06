@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -437,9 +439,19 @@ fun TiendaApp(ctx: Context) {
                         }
                     }
                     2 -> {
-                        SectionBanner("CALCULADORA", "Calcula cantidades y totales", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        SectionBanner("CALCULADORA", "Calcula cantidades, vende o registra fiados", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        OutlinedTextField(customerName,{customerName=it},label={Text("Nombre y apellido del cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        var customerPickerExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(customerPickerExpanded,{customerPickerExpanded=!customerPickerExpanded}) {
+                            OutlinedTextField(customerName,{customerName=it},label={Text("Cliente (escribe o selecciona uno guardado)")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=customerPickerExpanded)})
+                            ExposedDropdownMenu(customerPickerExpanded,{customerPickerExpanded=false}) {
+                                customers.filter { it.name.contains(customerName,true) || customerName.isBlank() }.forEach { c ->
+                                    DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;customerPickerExpanded=false})
+                                }
+                                if(customers.isEmpty()) DropdownMenuItem(text={Text("Aún no hay clientes guardados")},onClick={customerPickerExpanded=false})
+                            }
+                        }
                         OutlinedTextField(phoneNumber,{phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp del cliente (opcional, 9 dígitos)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.fillMaxWidth(),singleLine=true)
                                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
@@ -472,7 +484,12 @@ fun TiendaApp(ctx: Context) {
                             Text("Importe: ${cash(chosen!!.price*previewQty)}",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                         }
                         Button(onClick={ tapSound(); val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
-                        LazyColumn(Modifier.weight(1f)) { items(cart) { l -> ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)}) } } 
+                        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            cart.forEach { l ->
+                                ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)})
+                            }
+                            if(cart.isEmpty()) Text("Todavía no agregas productos a la compra.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        } 
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
                             Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val client=customerName.trim().ifBlank { "Cliente no especificado" };val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber="" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Pagar y enviar boleta") }
@@ -501,6 +518,7 @@ fun TiendaApp(ctx: Context) {
                             },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Fiar y enviar boleta") }
                         }
                         TextButton(onClick={cart=emptyList()}) { Text("Vaciar compra") }
+                        }
                     }
                     3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
                     4 -> {
