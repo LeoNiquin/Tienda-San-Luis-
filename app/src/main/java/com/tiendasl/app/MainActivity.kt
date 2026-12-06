@@ -294,7 +294,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         try {
             cloudSnapshotMutex.withLock {
                 val cloud = fetchStoreSnapshot(accessToken)
-                val localHasPending = prefs.getBoolean("cloud_snapshot_pending", false)
+                val localHasLocalData = listOf("products", "sales", "credits", "customers").any { key -> runCatching { JSONArray(prefs.getString(key, "[]")).length() > 0 }.getOrDefault(false) }
+                val localHasPending = prefs.getBoolean("cloud_snapshot_pending", false) && localHasLocalData
                 val localBaseRevision = prefs.getLong("cloud_snapshot_revision", 0L)
                 if (cloud == null) {
                     cloudRevision = 0L
@@ -303,7 +304,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     prefs.edit().putLong("cloud_snapshot_revision", next)
                         .putBoolean("cloud_snapshot_pending", false).apply()
                     cloudSnapshotPending = false
-                } else if (localHasPending) {
+                } else if (localHasPending || (localHasLocalData && prefs.getLong("cloud_snapshot_revision", 0L) == 0L)) {
                     cloudRevision = localBaseRevision
                     if (cloud.revision == localBaseRevision) {
                         val next = saveStoreSnapshot(buildCloudSnapshot(), localBaseRevision, accessToken)
@@ -524,6 +525,11 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     .padding(horizontal=16.dp, vertical=14.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)
             ) {
+                if (cloudSnapshotPending) {
+                    Text("RESPALDO EN NUBE PENDIENTE · LOS DATOS LOCALES ESTÁN CONSERVADOS", color=androidx.compose.ui.graphics.Color(0xFFFFD21F), fontWeight=FontWeight.Bold)
+                } else {
+                    Text("NUBE SINCRONIZADA · REVISIÓN $cloudRevision", color=androidx.compose.ui.graphics.Color(0xFF34D399), fontWeight=FontWeight.Bold)
+                }
                 if (pendingSaleIds.isNotEmpty()) {
                     Text("VENTAS PENDIENTES DE SINCRONIZAR: ${pendingSaleIds.size}", color=androidx.compose.ui.graphics.Color(0xFFFFD21F), fontWeight=FontWeight.Bold)
                 }
@@ -1005,8 +1011,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     }
                     6 -> {
                         SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓")
-                        Text("Respaldo automático en este teléfono",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        Text("La aplicación guarda automáticamente una sola copia de seguridad con tus artículos, clientes, ventas y cuentas de fiado. Cada actualización reemplaza el archivo anterior para no llenar la memoria.")
+                        Text("Respaldo automático local + nube",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        Text("Cada cambio actualiza el almacenamiento local y se envía a Supabase. La nube conserva una versión numerada; una copia local antigua no puede reemplazar una versión más reciente. Al iniciar sesión en otro teléfono, los datos se recuperan desde la nube.")
                         val backupFile=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
                         Text(if(backupFile.exists()) "Último respaldo: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(prefs.getLong("backup_last_saved",backupFile.lastModified())))}" else "Respaldo automático aún no creado")
                         Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo local actualizado correctamente."},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") }
@@ -1015,7 +1021,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                         Text("Puedes exportar una copia adicional o importar un archivo para recuperar los datos en otro teléfono.")
                         OutlinedButton(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") }
                         OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") }
-                        Text("El respaldo automático conserva una sola copia local. Para recuperar los datos en otro teléfono, exporta el archivo e impórtalo allí.",style=MaterialTheme.typography.bodySmall)
+                        Text("El respaldo local se mantiene actualizado en este teléfono. En otro teléfono, inicia sesión con Bicenta para recuperar la última versión de la nube. La exportación manual queda como protección adicional.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
