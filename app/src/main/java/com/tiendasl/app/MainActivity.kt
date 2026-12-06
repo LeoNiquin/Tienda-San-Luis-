@@ -137,7 +137,35 @@ fun TiendaApp(ctx: Context) {
                             ExposedDropdownMenu(filterExpanded,{filterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={filterCategory=c;filterExpanded=false}) } }
                         }
                         val visibleProducts=products.filter { it.name.contains(searchText,true) && (filterCategory=="Todas" || it.category==filterCategory) }
-                        LazyColumn { items(visibleProducts,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${cash(p.price)} / ${p.unit} · ${p.category}")},trailingContent={Row { TextButton(onClick={editId=p.id;name=p.name;price=num(p.price);unit=p.unit;category=p.category}){Text("Editar")}; TextButton(onClick={storeProducts(products.filterNot { it.id==p.id }); if(editId==p.id){editId=null;name="";price=""};notice="Artículo eliminado") { Text("Eliminar",color=MaterialTheme.colorScheme.error) } }}); HorizontalDivider() } }
+                        LazyColumn {
+                            items(visibleProducts, key = { it.id }) { p ->
+                                ListItem(
+                                    headlineContent = { Text(p.name) },
+                                    supportingContent = { Text("${cash(p.price)} / ${p.unit} · ${p.category}") },
+                                    trailingContent = {
+                                        Row {
+                                            TextButton(onClick = {
+                                                editId = p.id
+                                                name = p.name
+                                                price = num(p.price)
+                                                unit = p.unit
+                                                category = p.category
+                                            }) { Text("Editar") }
+                                            TextButton(onClick = {
+                                                storeProducts(products.filterNot { it.id == p.id })
+                                                if (editId == p.id) {
+                                                    editId = null
+                                                    name = ""
+                                                    price = ""
+                                                }
+                                                notice = "Artículo eliminado"
+                                            }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                                        }
+                                    }
+                                )
+                                HorizontalDivider()
+                            }
+                        }
                     }
                     1 -> {
                         Text("Lista de precios",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
@@ -148,7 +176,16 @@ fun TiendaApp(ctx: Context) {
                             ExposedDropdownMenu(priceFilterExpanded,{priceFilterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={filterCategory=c;priceFilterExpanded=false}) } }
                         }
                         val visiblePrices=products.filter { it.name.contains(searchText,true) && (filterCategory=="Todas" || it.category==filterCategory) }
-                        LazyColumn { items(visiblePrices,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("Por ${p.unit} · ${p.category}")},trailingContent={Text(cash(p.price),fontWeight=FontWeight.Bold)}); HorizontalDivider() } }
+                        LazyColumn {
+                            items(visiblePrices, key = { it.id }) { p ->
+                                ListItem(
+                                    headlineContent = { Text(p.name) },
+                                    supportingContent = { Text("Por ${p.unit} · ${p.category}") },
+                                    trailingContent = { Text(cash(p.price), fontWeight = FontWeight.Bold) }
+                                )
+                                HorizontalDivider()
+                            }
+                        }
                     }
                     2 -> {
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
