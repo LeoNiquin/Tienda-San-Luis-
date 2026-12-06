@@ -800,7 +800,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Button(onClick={if(!isSavingTransaction){isSavingTransaction=true;successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""};isSavingTransaction=false}},enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                                Button(onClick={if(!isSavingTransaction){isSavingTransaction=true;successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""};productSyncScope.launch { delay(700); isSavingTransaction=false }}},enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                                 OutlinedButton(onClick={
                                     if(!isSavingTransaction){isSavingTransaction=true;tapSound()
                                     if(cart.isEmpty()) notice="Agrega productos"
@@ -818,7 +818,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",0.0,total)
                                         if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt)
                                         cart=emptyList();customerName="";phoneNumber="";notice="Fiado registrado. Saldo pendiente: ${cash(account.balance)}"
-                                    };isSavingTransaction=false
+                                    };productSyncScope.launch { delay(700); isSavingTransaction=false }
                                 },enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                             }
                             if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={tapSound();cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="1";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={tapSound();showClearCartDialog=false}) { Text("Seguir revisando") }})
@@ -914,7 +914,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         successSound()
                                     } else notice="Esta deuda ya está cancelada"
                                     cancelAccount=null
-                                    };isSavingTransaction=false
+                                    };productSyncScope.launch { delay(700); isSavingTransaction=false }
                                 },enabled=!isSavingTransaction) { Text(if(isSavingTransaction) "GUARDANDO…" else "Confirmar pago total") }},
                                 dismissButton={TextButton(onClick={tapSound();cancelAccount=null}) { Text("Volver") }})
                         }
@@ -938,7 +938,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         if(latest.phoneNumber.isNotBlank()) sendWhatsApp(latest.phoneNumber,receiptText(date,latest.customerName,latest.lines,latest.total,if(newBalance<=0.009) "CANCELADO" else "ABONO REGISTRADO",latest.paid+amount,newBalance))
                                         paymentAccount=null;successSound()
                                     }
-                                    };isSavingTransaction=false
+                                    };productSyncScope.launch { delay(700); isSavingTransaction=false }
                                 },enabled=!isSavingTransaction) { Text(if(isSavingTransaction) "GUARDANDO…" else "Guardar abono") }},
                                 dismissButton={TextButton(onClick={tapSound();paymentAccount=null}) { Text("Cancelar") }})
                         }
