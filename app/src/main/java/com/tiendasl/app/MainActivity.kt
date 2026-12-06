@@ -584,7 +584,8 @@ fun TiendaApp(ctx: Context) {
                                             else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,0.0,total,emptyList(),phoneNumber=phoneNumber,cancelledAt="",creditSales=listOf(CreditPayment(date,total)))
                                         val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
                                         storeCredits(updatedCredits)
-                                        if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers)
+                                        val savedCustomer=customers.firstOrNull { it.name.trim().equals(customerName.trim(),ignoreCase=true) }
+                                        storeCustomers(listOf(Customer(savedCustomer?.id ?: System.currentTimeMillis(),customerName.trim(),phoneNumber.ifBlank { savedCustomer?.phoneNumber ?: "" }))+customers.filterNot { it.name.trim().equals(customerName.trim(),ignoreCase=true) })
                                         val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",0.0,total)
                                         if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt)
                                         cart=emptyList();customerName="";phoneNumber="";notice="Fiado registrado. Saldo pendiente: ${cash(account.balance)}"
@@ -644,34 +645,9 @@ fun TiendaApp(ctx: Context) {
                     4 -> {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             item {
-                                SectionBanner("FIADOS Y CUENTAS POR COBRAR","Abona, cobra o elimina una deuda",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
-                                Text("CLIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                    OutlinedTextField(customerFormName,{customerFormName=it},label={Text("Nombre y apellido")},modifier=Modifier.weight(1f),singleLine=true)
-                                    Button(onClick={
-                                        val cleanName=customerFormName.trim()
-                                        if(cleanName.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido del cliente"
-                                        else {
-                                            if(customers.none { it.name.trim().equals(cleanName,ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),cleanName))+customers)
-                                            notice="Cliente guardado";customerFormName=""
-                                        }
-                                    },contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp)) { Text("GUARDAR") }
-                                }
-                                OutlinedTextField(customerSearch,{customerSearch=it},label={Text("Buscar cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                                Column {
-                                    customers.filter { it.name.contains(customerSearch,true) }.take(5).forEach { c ->
-                                        val due=credits.filter { it.customerName.trim().equals(c.name.trim(),true) && it.balance>0.009 }.sumOf { it.balance }
-                                        TextButton(onClick={customerName=c.name;page=2},modifier=Modifier.fillMaxWidth()) {
-                                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                                                Text(c.name,fontWeight=FontWeight.SemiBold)
-                                                Text(if(due>0.009) "Debe ${cash(due)}" else "Sin deuda",color=if(due>0.009) androidx.compose.ui.graphics.Color(0xFFFFB74D) else androidx.compose.ui.graphics.Color(0xFF34D399))
-                                            }
-                                        }
-                                    }
-                                }
-                                HorizontalDivider()
-                                Text("SALDO PENDIENTE: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
-                                Text("Clientes con deuda: ${credits.filter { it.balance>0.009 }.map { it.customerName.trim().lowercase() }.distinct().size}")
+                                SectionBanner("FIADOS Y CUENTAS POR COBRAR","Solo aparecen personas con deuda pendiente",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
+                                Text("SALDO PENDIENTE: ${cash(credits.filter { it.balance>0.009 }.sumOf { it.balance })}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
+                                Text("Personas que deben: ${credits.filter { it.balance>0.009 }.map { it.customerName.trim().lowercase() }.distinct().size}")
                                 Text("FIADOS PENDIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
                             }
                             items(credits.filter { it.balance>0.009 },key={it.id}) { c ->
@@ -691,18 +667,7 @@ fun TiendaApp(ctx: Context) {
                                 }
                             }
                             if(credits.none { it.balance>0.009 }) item { Text("No hay deudas pendientes.",color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
-                            item { HorizontalDivider();Text("FIADOS CANCELADOS · HISTORIAL",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
-                            items(credits.filter { it.balance<=0.009 },key={it.id}) { c ->
-                                Animated3DCard(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                                        Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
-                                        Text("CANCELADO · SALDO ${cash(0.0)}",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
-                                        Text("Fecha: ${c.date} · Total: ${cash(c.total)} · Pagado: ${cash(c.paid)}",style=MaterialTheme.typography.bodySmall)
-                                        c.payments.forEachIndexed { index,p -> Text("Pago ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                    }
-                                }
-                            }
-                            if(credits.isEmpty()) item { Text("Todavía no hay fiados registrados.") }
+                            if(credits.none { it.balance>0.009 }) item { Text("No hay personas con deudas pendientes.",color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
                         }
                         if(cancelAccount!=null) {
                             val current=cancelAccount!!
