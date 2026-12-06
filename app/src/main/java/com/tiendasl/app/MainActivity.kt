@@ -194,6 +194,7 @@ fun TiendaApp(ctx: Context) {
     var clockTick by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { delay(30_000); clockTick=System.currentTimeMillis() } }
     var name by remember { mutableStateOf("") }
+    var catalogSearch by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("kg") }
     val categories = listOf("Abarrotes","Arroz y menestras","Aceites y condimentos","Enlatados","Bebidas","Lácteos","Panadería","Galletas y bocaditos","Dulces y golosinas","Frutas","Verduras","Limpieza","Higiene personal","Mascotas","Otros")
@@ -325,6 +326,7 @@ fun TiendaApp(ctx: Context) {
         ) { pad ->
             Column(
                 Modifier.fillMaxSize()
+                    .then(if (page == 0) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .drawBehind {
                         drawRect(
                             brush = Brush.linearGradient(
@@ -402,9 +404,18 @@ fun TiendaApp(ctx: Context) {
                             Triple("Comida para perro","Mascotas","bolsa"), Triple("Comida para gato","Mascotas","bolsa")
                         )
                         Text("NOMBRE DE ARTÍCULOS",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=miningYellow)
-                        Text("Toca un producto para seleccionarlo. Si no aparece, escribe su nombre abajo.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                        OutlinedTextField(
+                            value=catalogSearch,
+                            onValueChange={catalogSearch=it},
+                            label={Text("Buscar artículo")},
+                            placeholder={Text("Ej. arroz, gaseosa, jabón...")},
+                            singleLine=true,
+                            modifier=Modifier.fillMaxWidth()
+                        )
+                        Text("Escribe para encontrarlo o baja por las categorías. Si no aparece, puedes escribirlo manualmente.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
+                        val filteredCatalog = catalogItems.filter { it.first.contains(catalogSearch.trim(), ignoreCase=true) || it.second.contains(catalogSearch.trim(), ignoreCase=true) }
                         categories.forEach { cat ->
-                            val itemsInCategory = catalogItems.filter { it.second == cat }
+                            val itemsInCategory = filteredCatalog.filter { it.second == cat }
                             if (itemsInCategory.isNotEmpty()) {
                                 Text(cat,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
                                 itemsInCategory.chunked(2).forEach { pair ->
@@ -444,8 +455,7 @@ fun TiendaApp(ctx: Context) {
                         Text("Registrados: ${products.size}",fontWeight=FontWeight.Bold)
                         Text("ARTÍCULOS REGISTRADOS",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=miningYellow)
                         val visibleProducts=products
-                        LazyColumn {
-                            items(visibleProducts, key = { it.id }) { p ->
+                        visibleProducts.forEach { p ->
                                 ListItem(
                                     headlineContent = { Text(p.name) },
                                     supportingContent = { Text("${cash(p.price)} / ${p.unit} · ${p.category}") },
@@ -471,7 +481,6 @@ fun TiendaApp(ctx: Context) {
                                     }
                                 )
                                 HorizontalDivider()
-                            }
                         }
                     }
                     1 -> {
