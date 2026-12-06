@@ -94,6 +94,43 @@ suspend fun deleteAdminProductFromCloud(productId: Long, accessToken: String) = 
     supabaseRequest("/rest/v1/products?id=eq.$productId", "DELETE", bearer = accessToken)
 }
 
+
+data class CloudStoreSnapshot(val revision: Long, val payload: JSONObject)
+
+suspend fun fetchStoreSnapshot(accessToken: String): CloudStoreSnapshot? = withContext(Dispatchers.IO) {
+    val response = supabaseRequest(
+        "/rest/v1/store_snapshots?select=revision,payload&id=eq.1",
+        bearer = accessToken
+    )
+    val rows = JSONArray(response)
+    if (rows.length() == 0) null else {
+        val row = rows.getJSONObject(0)
+        CloudStoreSnapshot(row.getLong("revision"), row.getJSONObject("payload"))
+    }
+}
+
+suspend fun saveStoreSnapshot(
+    payload: JSONObject,
+    expectedRevision: Long,
+    accessToken: String
+): Long = withContext(Dispatchers.IO) {
+    val response = supabaseRequest(
+        "/rest/v1/rpc/save_store_snapshot",
+        "POST",
+        JSONObject()
+            .put("p_expected_revision", expectedRevision)
+            .put("p_payload", payload),
+        accessToken
+    )
+    val result = JSONObject(response)
+    if (!result.optBoolean("ok", false)) {
+        throw IllegalStateException(
+            "La nube tiene una versión más reciente (revisión ${result.optLong("revision")}). No se sobrescribieron esos datos."
+        )
+    }
+    result.getLong("revision")
+}
+
 suspend fun syncSaleToCloud(sale: Sale, accessToken: String) = withContext(Dispatchers.IO) {
     val lines = JSONArray().apply {
         sale.lines.forEach { line ->
