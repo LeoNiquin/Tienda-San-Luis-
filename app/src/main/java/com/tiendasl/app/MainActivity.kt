@@ -2,6 +2,8 @@ package com.tiendasl.app
 
 import android.content.Context
 import android.net.Uri
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,10 +43,19 @@ private fun num(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else Stri
 
 @Composable
 private fun SectionBanner(title: String, subtitle: String, accent: androidx.compose.ui.graphics.Color, symbol: String) {
+    val pulse = rememberInfiniteTransition(label="bannerPulse")
+    val lift by pulse.animateFloat(
+        initialValue=5f, targetValue=9f,
+        animationSpec=infiniteRepeatable(tween(1400, easing=FastOutSlowInEasing), repeatMode=RepeatMode.Reverse),
+        label="bannerLift"
+    )
+    var appeared by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if(appeared) 1f else 0.94f, animationSpec=spring(dampingRatio=0.72f, stiffness=260f), label="bannerScale")
+    LaunchedEffect(Unit) { appeared=true }
     ElevatedCard(
-        modifier=Modifier.fillMaxWidth(),
+        modifier=Modifier.fillMaxWidth().graphicsLayer { scaleX=scale; scaleY=scale },
         colors=CardDefaults.elevatedCardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF252B33)),
-        elevation=CardDefaults.elevatedCardElevation(defaultElevation=7.dp),
+        elevation=CardDefaults.elevatedCardElevation(defaultElevation=lift.dp),
         shape=MaterialTheme.shapes.large
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
@@ -63,6 +76,10 @@ private fun SectionBanner(title: String, subtitle: String, accent: androidx.comp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TiendaApp(ctx: Context) {
+    val sound = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
+    DisposableEffect(Unit) { onDispose { sound.release() } }
+    fun tapSound() { sound.startTone(ToneGenerator.TONE_PROP_BEEP, 85) }
+    fun successSound() { sound.startTone(ToneGenerator.TONE_PROP_ACK, 150) }
     val prefs = remember { ctx.getSharedPreferences("tienda_san_luis", Context.MODE_PRIVATE) }
     fun readProducts(): List<Product> = runCatching {
         val a = JSONArray(prefs.getString("products", "[]"))
@@ -148,7 +165,7 @@ fun TiendaApp(ctx: Context) {
             ) },
             bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
                 listOf("Artículos","Precios","Calculadora","Ventas","Respaldo").forEachIndexed { i,t ->
-                    NavigationBarItem(selected=page==i,onClick={page=i},icon={},
+                    NavigationBarItem(selected=page==i,onClick={tapSound();page=i},icon={},
                         label={Text(t,style=MaterialTheme.typography.labelSmall)},
                         colors=NavigationBarItemDefaults.colors(
                             selectedIconColor=miningYellow,selectedTextColor=miningYellow,
@@ -180,9 +197,10 @@ fun TiendaApp(ctx: Context) {
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Button(onClick={
+                                tapSound()
                                 val p=price.replace(",",".").toDoubleOrNull()
                                 if(name.isBlank()||p==null||p<0) notice="Completa nombre y precio válido"
-                                else { val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit,category) else products.map { if(it.id==id) Product(id,name.trim(),p,unit,category) else it }); name="";price="";unit="kg";category="Abarrotes";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
+                                else { successSound(); val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit,category) else products.map { if(it.id==id) Product(id,name.trim(),p,unit,category) else it }); name="";price="";unit="kg";category="Abarrotes";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
                             }) { Text(if(editId==null) "Guardar artículo" else "Actualizar precio") }
                             OutlinedButton(onClick={name="";price="";unit="kg";category="Abarrotes";editId=null}) { Text("Limpiar") }
                         }
@@ -254,16 +272,16 @@ fun TiendaApp(ctx: Context) {
                             ExposedDropdownMenu(expanded,{expanded=false}) { products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;expanded=false}) } }
                         }
                         OutlinedTextField(qty,{qty=it},label={Text("Cantidad: 1, 0.5 (medio), 0.25 (cuarto)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
-                        Button(onClick={ val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
+                        Button(onClick={ tapSound(); val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
                         LazyColumn(Modifier.weight(1f)) { items(cart) { l -> ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)}) } } 
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
                         OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                         received.replace(",",".").toDoubleOrNull()?.let { Text(if(it>=total) "Vuelto: ${cash(it-total)}" else "Falta: ${cash(total-it)}") }
-                        Button(onClick={if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total))+sales);cart=emptyList();received="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
+                        Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total))+sales);cart=emptyList();received="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
                         TextButton(onClick={cart=emptyList();received=""}) { Text("Vaciar compra") }
                     }
                     3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
-                    4 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
+                    4 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
             }
