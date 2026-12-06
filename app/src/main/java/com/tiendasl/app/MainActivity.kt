@@ -45,6 +45,8 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Composable
 fun TiendaApp(ctx: Context) {
@@ -223,9 +225,133 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var notice by remember { mutableStateOf("") }
     val total=cart.sumOf { it.subtotal }
     val productSyncScope = rememberCoroutineScope()
+    val cloudSnapshotScope = rememberCoroutineScope()
+    val cloudSnapshotMutex = remember { Mutex() }
+    var cloudRevision by remember { mutableLongStateOf(prefs.getLong("cloud_snapshot_revision", 0L)) }
+    var cloudSnapshotInitialized by remember { mutableStateOf(false) }
+    var cloudSnapshotPending by remember { mutableStateOf(prefs.getBoolean("cloud_snapshot_pending", false)) }
+
+    fun buildCloudSnapshot(): JSONObject = JSONObject()
+        .put("schemaVersion", 1)
+        .put("products", JSONArray(prefs.getString("products", "[]")))
+        .put("sales", JSONArray(prefs.getString("sales", "[]")))
+        .put("credits", JSONArray(prefs.getString("credits", "[]")))
+        .put("customers", JSONArray(prefs.getString("customers", "[]")))
+
+    fun applyCloudSnapshot(payload: JSONObject, revision: Long) {
+        val editor = prefs.edit()
+        listOf("products", "sales", "credits", "customers").forEach { key ->
+            if (payload.has(key) && payload.optJSONArray(key) != null) {
+                editor.putString(key, payload.getJSONArray(key).toString())
+            }
+        }
+        editor.putLong("cloud_snapshot_revision", revision)
+            .putBoolean("cloud_snapshot_pending", false)
+            .putString("pending_sales_sync", "[]")
+            .commit()
+        cloudRevision = revision
+        cloudSnapshotPending = false
+        products = readProducts()
+        sales = readSales()
+        credits = readCredits()
+        customers = readCustomers()
+        pendingSaleIds = emptySet()
+        writeAutomaticBackup()
+    }
+
+    fun enqueueCloudSnapshot() {
+        cloudSnapshotPending = true
+        prefs.edit().putBoolean("cloud_snapshot_pending", true).apply()
+        if (!cloudSnapshotInitialized) return
+        cloudSnapshotScope.launch {
+            cloudSnapshotMutex.withLock {
+                try {
+                    val next = saveStoreSnapshot(buildCloudSnapshot(), cloudRevision, accessToken)
+                    cloudRevision = next
+                    cloudSnapshotPending = false
+                    prefs.edit().putLong("cloud_snapshot_revision", next)
+                        .putBoolean("cloud_snapshot_pending", false).apply()
+                    notice = "Información respaldada y sincronizada en la nube."
+                } catch (error: Exception) {
+                    cloudSnapshotPending = true
+                    prefs.edit().putBoolean("cloud_snapshot_pending", true).apply()
+                    notice = if (error.message.orEmpty().contains("versión más reciente")) {
+                        "Hay cambios más recientes en la nube. No se sobrescribieron; conserva este teléfono y revisaremos el conflicto."
+                    } else {
+                        "Cambios guardados en este teléfono; pendientes de sincronizar con la nube."
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) { writeAutomaticBackup() }
+
+    // Al iniciar: recuperar la nube. Solo se migra el contenido local si todavía
+    // no existe un respaldo maestro en Supabase. Si hay cambios offline, se usa
+    // la revisión base para impedir que una copia vieja sobrescriba la nube.
     LaunchedEffect(accessToken) {
+        try {
+            cloudSnapshotMutex.withLock {
+                val cloud = fetchStoreSnapshot(accessToken)
+                val localHasPending = prefs.getBoolean("cloud_snapshot_pending", false)
+                val localBaseRevision = prefs.getLong("cloud_snapshot_revision", 0L)
+                if (cloud == null) {
+                    cloudRevision = 0L
+                    val next = saveStoreSnapshot(buildCloudSnapshot(), 0L, accessToken)
+                    cloudRevision = next
+                    prefs.edit().putLong("cloud_snapshot_revision", next)
+                        .putBoolean("cloud_snapshot_pending", false).apply()
+                    cloudSnapshotPending = false
+                } else if (localHasPending) {
+                    cloudRevision = localBaseRevision
+                    if (cloud.revision == localBaseRevision) {
+                        val next = saveStoreSnapshot(buildCloudSnapshot(), localBaseRevision, accessToken)
+                        cloudRevision = next
+                        prefs.edit().putLong("cloud_snapshot_revision", next)
+                            .putBoolean("cloud_snapshot_pending", false).apply()
+                        cloudSnapshotPending = false
+                    } else {
+                        cloudSnapshotPending = true
+                        notice = "La nube tiene cambios de otra sesión. No se reemplazó ninguna información; se requiere revisar la sincronización."
+                    }
+                } else {
+                    applyCloudSnapshot(cloud.payload, cloud.revision)
+                    notice = "Información recuperada y actualizada desde la nube."
+                }
+                cloudSnapshotInitialized = true
+            }
+        } catch (error: Exception) {
+            // Sin conexión se permite trabajar con los datos locales ya guardados.
+            cloudSnapshotInitialized = true
+            cloudSnapshotPending = true
+            prefs.edit().putBoolean("cloud_snapshot_pending", true).apply()
+            notice = "Sin conexión con la nube. Los cambios quedarán pendientes: ${error.message.orEmpty()}"
+        }
+
         while (true) {
+            if (cloudSnapshotPending) {
+                cloudSnapshotMutex.withLock {
+                    try {
+                        val cloud = fetchStoreSnapshot(accessToken)
+                        val base = prefs.getLong("cloud_snapshot_revision", 0L)
+                        if (cloud == null || cloud.revision == base) {
+                            val next = saveStoreSnapshot(buildCloudSnapshot(), base, accessToken)
+                            cloudRevision = next
+                            cloudSnapshotPending = false
+                            prefs.edit().putLong("cloud_snapshot_revision", next)
+                                .putBoolean("cloud_snapshot_pending", false).apply()
+                            notice = "Respaldo en la nube actualizado."
+                        } else {
+                            // No se envía una copia local sobre una revisión desconocida.
+                            cloudRevision = cloud.revision
+                            notice = "Se detectó una versión más nueva en la nube. Se detuvo la sobrescritura automática para proteger los datos."
+                        }
+                    } catch (_: Exception) {
+                        // Se conserva la cola local y se vuelve a intentar.
+                    }
+                }
+            }
             val batch = sales.filter { it.id in pendingSaleIds }
             for (sale in batch) {
                 try {
@@ -233,7 +359,6 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     val remaining = pendingSaleIds - sale.id
                     pendingSaleIds = remaining
                     prefs.edit().putString("pending_sales_sync", JSONArray().apply { remaining.forEach { put(it) } }.toString()).apply()
-                    notice = "Venta sincronizada correctamente."
                 } catch (_: Exception) {
                     // Permanece en cola y se reintenta automáticamente.
                 }
@@ -255,8 +380,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         }
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
         writeAutomaticBackup()
+        enqueueCloudSnapshot()
     }
-    fun storeSales(v: List<Sale>) { sales=v; val pending=(pendingSaleIds + v.map { it.id }).toSet(); pendingSaleIds=pending; prefs.edit().putString("pending_sales_sync",JSONArray().apply { pending.forEach { put(it) } }.toString()).putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("sourceOrderId",s.sourceOrderId).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup() }
+    fun storeSales(v: List<Sale>) { sales=v; val pending=(pendingSaleIds + v.map { it.id }).toSet(); pendingSaleIds=pending; prefs.edit().putString("pending_sales_sync",JSONArray().apply { pending.forEach { put(it) } }.toString()).putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("sourceOrderId",s.sourceOrderId).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup(); enqueueCloudSnapshot() }
     fun sendWhatsApp(phone: String, message: String) {
         val digits=phone.filter { it.isDigit() }
         val international=when { digits.length==9 -> "51$digits"; digits.startsWith("51") -> digits; else -> digits }
@@ -278,7 +404,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         appendLine("Saldo pendiente: ${cash(balance)}")
         appendLine("¡Gracias por su compra!")
     }
-    fun storeCustomers(v: List<Customer>) { customers=v; prefs.edit().putString("customers",JSONArray().apply { v.forEach { c -> put(JSONObject().put("id",c.id).put("name",c.name).put("phoneNumber",c.phoneNumber)) } }.toString()).apply(); writeAutomaticBackup() }
+    fun storeCustomers(v: List<Customer>) { customers=v; prefs.edit().putString("customers",JSONArray().apply { v.forEach { c -> put(JSONObject().put("id",c.id).put("name",c.name).put("phoneNumber",c.phoneNumber)) } }.toString()).apply(); writeAutomaticBackup(); enqueueCloudSnapshot() }
     fun storeCredits(v: List<CreditAccount>) {
         credits=v
         prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
@@ -287,6 +413,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                 .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }).put("cancelledAt",c.cancelledAt).put("creditSales",JSONArray().apply { c.creditSales.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
         } }.toString()).apply()
         writeAutomaticBackup()
+        enqueueCloudSnapshot()
     }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
