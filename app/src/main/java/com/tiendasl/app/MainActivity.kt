@@ -67,7 +67,17 @@ fun TiendaApp(ctx: Context) {
     var notice by remember { mutableStateOf("") }
     val total=cart.sumOf { it.subtotal }
 
-    fun storeProducts(v: List<Product>) {\n        products=v\n        // Mantiene sincronizados los artículos que ya están en la compra abierta.\n        cart=cart.mapNotNull { line ->\n            val current=line.productId?.let { id -> v.firstOrNull { it.id==id } }\n            if(line.productId!=null && current==null) null\n            else if(current!=null) line.copy(name=current.name,unit=current.unit,price=current.price)\n            else line\n        }\n        prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit)) } }.toString()).apply()\n    }
+    fun storeProducts(v: List<Product>) {
+        products=v
+        // Mantiene sincronizados los artículos que ya están en la compra abierta.
+        cart=cart.mapNotNull { line ->
+            val current=line.productId?.let { id -> v.firstOrNull { it.id==id } }
+            if(line.productId!=null && current==null) null
+            else if(current!=null) line.copy(name=current.name,unit=current.unit,price=current.price)
+            else line
+        }
+        prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit)) } }.toString()).apply()
+    }
     fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
