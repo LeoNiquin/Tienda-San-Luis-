@@ -29,7 +29,7 @@ import java.util.Locale
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
-data class Sale(val date: String, val lines: List<Line>, val total: Double)
+data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,7 +90,7 @@ fun TiendaApp(ctx: Context) {
         (0 until a.length()).map { i ->
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines")
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
-            Sale(o.getString("date"),lines,o.getDouble("total"))
+            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"))
         }
     }.getOrDefault(emptyList())
     var products by remember { mutableStateOf(readProducts()) }
@@ -108,6 +108,7 @@ fun TiendaApp(ctx: Context) {
     var qty by remember { mutableStateOf("1") }
     var cart by remember { mutableStateOf(listOf<Line>()) }
     var received by remember { mutableStateOf("") }
+    var customerName by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     val total=cart.sumOf { it.subtotal }
 
@@ -122,7 +123,7 @@ fun TiendaApp(ctx: Context) {
         }
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
     }
-    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
+    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) runCatching {
@@ -137,7 +138,7 @@ fun TiendaApp(ctx: Context) {
             val pa=root.getJSONArray("products"); val sa=root.optJSONArray("sales") ?: JSONArray()
             val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit"),o.optString("category","Otros")) } }
             storeProducts(parsed)
-            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total")) } }
+            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado")) } }
             storeSales(restored); notice="Importados ${parsed.size} artículos"
         }.onFailure { notice="Archivo inválido: ${it.message}" }
     }
@@ -266,6 +267,7 @@ fun TiendaApp(ctx: Context) {
                     2 -> {
                         SectionBanner("CALCULADORA", "Calcula cantidades y totales", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        OutlinedTextField(customerName,{customerName=it},label={Text("Nombre del cliente (ej. Juan)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
                             OutlinedTextField(chosen?.let { "${it.name} — ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)} / ${it.unit}" } ?: "Elegir producto",{},readOnly=true,modifier=Modifier.menuAnchor().fillMaxWidth())
@@ -277,10 +279,10 @@ fun TiendaApp(ctx: Context) {
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
                         OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                         received.replace(",",".").toDoubleOrNull()?.let { Text(if(it>=total) "Vuelto: ${cash(it-total)}" else "Falta: ${cash(total-it)}") }
-                        Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total))+sales);cart=emptyList();received="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
+                        Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total,customerName.trim().ifBlank { "Cliente no especificado" }))+sales);cart=emptyList();received="";customerName="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Guardar venta") }
                         TextButton(onClick={cart=emptyList();received=""}) { Text("Vaciar compra") }
                     }
-                    3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
+                    3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
                     4 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
