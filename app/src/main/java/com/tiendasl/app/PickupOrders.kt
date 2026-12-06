@@ -52,7 +52,7 @@ private suspend fun fetchPickupOrders(token: String): List<PickupOrder> = withCo
 }
 
 private suspend fun updatePickupOrder(order: PickupOrder, token: String, status: String = order.status, prepared: JSONArray = order.prepared) = withContext(Dispatchers.IO) {
-    val body = JSONObject().put("status", status).put("prepared_lines", prepared).put("updated_at", java.time.Instant.now().toString())
+    val body = JSONObject().put("status", status).put("prepared_lines", prepared)
     ordersRequest("/rest/v1/orders?id=eq.${order.id}", "PATCH", body, token)
 }
 
