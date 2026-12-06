@@ -31,7 +31,7 @@ private const val OWNER_EMAIL = "leoniquinproducciones@gmail.com"
 private const val WHATSAPP_NUMBER = "51976246740"
 private fun publicCash(value: Double) = "S/ " + String.format(java.util.Locale.US, "%.2f", value)
 
-private fun supabaseRequest(path: String, method: String = "GET", body: JSONObject? = null, bearer: String? = null): String {
+private fun supabaseRequest(path: String, method: String = "GET", body: JSONObject? = null, bearer: String? = null, prefer: String? = null): String {
     val connection = URL("$SUPABASE_URL$path").openConnection() as HttpURLConnection
     try {
         connection.requestMethod = method
@@ -40,6 +40,7 @@ private fun supabaseRequest(path: String, method: String = "GET", body: JSONObje
         connection.setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
         connection.setRequestProperty("Accept", "application/json")
         if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
+        if (prefer != null) connection.setRequestProperty("Prefer", prefer)
         if (body != null) {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
@@ -69,6 +70,27 @@ private suspend fun signInSupabase(username: String, password: String): String =
         JSONObject().put("email", OWNER_EMAIL).put("password", password)
     )
     JSONObject(response).getString("access_token")
+}
+
+suspend fun saveAdminProductToCloud(product: Product, accessToken: String) = withContext(Dispatchers.IO) {
+    val body = JSONObject()
+        .put("id", product.id)
+        .put("name", product.name)
+        .put("price", product.price)
+        .put("unit", product.unit)
+        .put("category", product.category)
+        .put("is_public", true)
+    supabaseRequest(
+        "/rest/v1/products?on_conflict=id",
+        "POST",
+        body,
+        accessToken,
+        "resolution=merge-duplicates,return=minimal"
+    )
+}
+
+suspend fun deleteAdminProductFromCloud(productId: Long, accessToken: String) = withContext(Dispatchers.IO) {
+    supabaseRequest("/rest/v1/products?id=eq.$productId", "DELETE", bearer = accessToken)
 }
 
 private suspend fun fetchPublicCatalog(): List<Product> = withContext(Dispatchers.IO) {
@@ -113,10 +135,15 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     val cart = remember { mutableStateMapOf<Long, Int>() }
 
     LaunchedEffect(Unit) {
-        runCatching { fetchPublicCatalog() }
-            .onSuccess { products = it }
-            .onFailure { message = "No se pudo cargar el catálogo: ${it.message}" }
-        catalogLoading = false
+        var firstLoad = true
+        while (true) {
+            runCatching { fetchPublicCatalog() }
+                .onSuccess { products = it; if (firstLoad) message = "" }
+                .onFailure { if (firstLoad) message = "No se pudo cargar el catálogo: ${it.message}" }
+            if (firstLoad) catalogLoading = false
+            firstLoad = false
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     val cartProducts = products.filter { (cart[it.id] ?: 0) > 0 }
