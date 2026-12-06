@@ -1,0 +1,126 @@
+package com.tiendasl.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val ORDERS_SUPABASE_URL = "https://jswbzmmfdktoujwpdqhu.supabase.co"
+private const val ORDERS_SUPABASE_KEY = "sb_publishable_tJvkU5TCojM1x7YIVAHTNg_GOpealra"
+
+data class PickupOrder(val id: Long, val customerName: String, val phone: String, val lines: JSONArray, val prepared: JSONArray, val total: Double, val status: String, val createdAt: String)
+
+class DuplicatePickupOrder(val orderId: Long, val customer: String) : Exception("Este cliente ya tiene un pedido activo.")
+
+private fun ordersRequest(path: String, method: String = "GET", body: JSONObject? = null, token: String? = null): String {
+    val connection = URL("$ORDERS_SUPABASE_URL$path").openConnection() as HttpURLConnection
+    try {
+        connection.requestMethod = method
+        connection.connectTimeout = 15000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("apikey", ORDERS_SUPABASE_KEY)
+        connection.setRequestProperty("Accept", "application/json")
+        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+        if (body != null) {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Prefer", "return=representation")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException("No se pudo guardar el pedido (HTTP $code): $response")
+        return response
+    } finally { connection.disconnect() }
+}
+
+suspend fun createPickupOrder(customer: String, phone: String, lines: JSONArray, total: Double): Long = withContext(Dispatchers.IO) {
+    val normalized = phone.filter { it.isDigit() }.let { if (it.length == 9) "51$it" else it }
+    require(normalized.length in 11..15) { "Ingresa un número de WhatsApp válido." }
+    val encodedPhone = java.net.URLEncoder.encode(normalized, "UTF-8")
+    val existing = ordersRequest("/rest/v1/orders?select=id,customer_name&phone_number=eq.$encodedPhone&status=in.(pending,preparing,ready)&limit=1")
+    if (existing.isNotBlank() && existing != "[]") {
+        val row = JSONArray(existing).getJSONObject(0)
+        throw DuplicatePickupOrder(row.getLong("id"), row.getString("customer_name"))
+    }
+    val body = JSONObject().put("customer_name", customer.trim()).put("phone_number", normalized)
+        .put("lines", lines).put("prepared_lines", JSONArray()).put("total", total).put("status", "pending")
+    try {
+        val result = JSONArray(ordersRequest("/rest/v1/orders", "POST", body))
+        result.getJSONObject(0).getLong("id")
+    } catch (error: Exception) {
+        if (error.message.orEmpty().contains("23505") || error.message.orEmpty().contains("duplicate", true)) {
+            throw DuplicatePickupOrder(-1, customer)
+        }
+        throw error
+    }
+}
+
+private suspend fun fetchPickupOrders(token: String): List<PickupOrder> = withContext(Dispatchers.IO) {
+    val rows = JSONArray(ordersRequest("/rest/v1/orders?select=id,customer_name,phone_number,lines,prepared_lines,total,status,created_at&status=neq.delivered_paid&order=created_at.asc", token = token))
+    (0 until rows.length()).map { i ->
+        val o = rows.getJSONObject(i)
+        PickupOrder(o.getLong("id"), o.getString("customer_name"), o.optString("phone_number"), o.optJSONArray("lines") ?: JSONArray(), o.optJSONArray("prepared_lines") ?: JSONArray(), o.getDouble("total"), o.getString("status"), o.optString("created_at"))
+    }
+}
+
+private suspend fun updatePickupOrder(order: PickupOrder, token: String, status: String = order.status, prepared: JSONArray = order.prepared) = withContext(Dispatchers.IO) {
+    val body = JSONObject().put("status", status).put("prepared_lines", prepared).put("updated_at", java.time.Instant.now().toString())
+    ordersRequest("/rest/v1/orders?id=eq.${order.id}", "PATCH", body, token)
+}
+
+@Composable
+fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> Unit) {
+    var orders by remember { mutableStateOf<List<PickupOrder>>(emptyList()) }
+    var message by remember { mutableStateOf("Cargando pedidos...") }
+    var busy by remember { mutableStateOf(false) }
+    suspend fun refresh() {
+        busy = true
+        runCatching { fetchPickupOrders(accessToken) }
+            .onSuccess { orders = it; message = if (it.isEmpty()) "No hay pedidos pendientes." else "" }
+            .onFailure { message = "No se pudieron cargar los pedidos: ${it.message}" }
+        busy = false
+    }
+    LaunchedEffect(accessToken) { refresh() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("PEDIDOS PARA RECOGER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+        Text("Marca cada producto conforme lo prepares. Un pedido no es una venta hasta entregarlo y cobrarlo.")
+        OutlinedButton(onClick = { /* refresh below */ }, enabled = false) { Text(if (busy) "Actualizando..." else "Actualización automática al abrir") }
+        if (message.isNotBlank()) Text(message)
+        orders.forEach { order ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pedido #${order.id} · ${order.customerName}", fontWeight = FontWeight.Bold)
+                    Text("WhatsApp: ${order.phone} · ${order.status}")
+                    Text("Total: S/ ${String.format(java.util.Locale.US, "%.2f", order.total)}")
+                    val checked = (0 until order.prepared.length()).map { order.prepared.optBoolean(it) }.toMutableList()
+                    (0 until order.lines.length()).forEach { index ->
+                        val line = order.lines.getJSONObject(index)
+                        val isDone = checked.getOrNull(index) ?: false
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${line.optString("name")} · ${line.optString("quantity")} ${line.optString("unit")}", modifier = Modifier.weight(1f))
+                            Checkbox(checked = isDone, onCheckedChange = { value ->
+                                val updated = JSONArray()
+                                (0 until order.lines.length()).forEach { j -> updated.put(if (j == index) value else checked.getOrNull(j) ?: false) }
+                                kotlinx.coroutines.GlobalScope // no-op placeholder
+                            })
+                        }
+                    }
+                    Text("Preparados: ${checked.count { it }} / ${order.lines.length()}")
+                    Button(onClick = { onOrderPaid(order) }, enabled = order.status == "ready") { Text("Confirmar entregado y pagado") }
+                }
+            }
+        }
+    }
+}
