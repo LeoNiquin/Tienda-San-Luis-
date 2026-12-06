@@ -407,7 +407,7 @@ fun TiendaApp(ctx: Context) {
                         var catalogExpanded by remember { mutableStateOf(false) }
                         Box(Modifier.fillMaxWidth()) {
                             OutlinedButton(
-                                onClick={catalogExpanded=true},
+                                onClick={tapSound();catalogExpanded=true},
                                 modifier=Modifier.fillMaxWidth(),
                                 contentPadding=PaddingValues(horizontal=12.dp,vertical=14.dp)
                             ) {
@@ -460,12 +460,12 @@ fun TiendaApp(ctx: Context) {
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
                             OutlinedTextField(unit,{},readOnly=true,label={Text("Unidad / presentación")},modifier=Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(expanded,{expanded=false}) { listOf("kg","g","unidad","bolsa","bolsón","saco","botella","paquete","litro","caja","fardo","docena","media docena").forEach { u -> DropdownMenuItem(text={Text(u)},onClick={unit=u;expanded=false}) } }
+                            ExposedDropdownMenu(expanded,{expanded=false}) { listOf("kg","g","unidad","bolsa","bolsón","saco","botella","paquete","litro","caja","fardo","docena","media docena").forEach { u -> DropdownMenuItem(text={Text(u)},onClick={tapSound();unit=u;expanded=false}) } }
                         }
                         var categoryExpanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(categoryExpanded,{categoryExpanded=!categoryExpanded}) {
                             OutlinedTextField(category,{},readOnly=true,label={Text("Categoría")},modifier=Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(categoryExpanded,{categoryExpanded=false}) { categories.forEach { c -> DropdownMenuItem(text={Text(c)},onClick={category=c;categoryExpanded=false}) } }
+                            ExposedDropdownMenu(categoryExpanded,{categoryExpanded=false}) { categories.forEach { c -> DropdownMenuItem(text={Text(c)},onClick={tapSound();category=c;categoryExpanded=false}) } }
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Button(onClick={
@@ -474,7 +474,7 @@ fun TiendaApp(ctx: Context) {
                                 if(name.isBlank()||p==null||p<0) notice="Completa nombre y precio válido"
                                 else { successSound(); val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit,category) else products.map { if(it.id==id) Product(id,name.trim(),p,unit,category) else it }); name="";price="";unit="kg";category="Abarrotes";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
                             }) { Text(if(editId==null) "Guardar artículo" else "Actualizar precio") }
-                            OutlinedButton(onClick={name="";price="";unit="kg";category="Abarrotes";editId=null}) { Text("Limpiar") }
+                            OutlinedButton(onClick={tapSound();name="";price="";unit="kg";category="Abarrotes";editId=null}) { Text("Limpiar") }
                         }
                         Text("Registrados: ${products.size}",fontWeight=FontWeight.Bold)
                         Text("ARTÍCULOS REGISTRADOS",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=miningYellow)
@@ -486,13 +486,14 @@ fun TiendaApp(ctx: Context) {
                                     trailingContent = {
                                         Row {
                                             TextButton(onClick = {
-                                                editId = p.id
+                                                tapSound();editId = p.id
                                                 name = p.name
                                                 price = num(p.price)
                                                 unit = p.unit
                                                 category = p.category
                                             }) { Text("Editar") }
                                             TextButton(onClick = {
+                                                tapSound()
                                                 storeProducts(products.filterNot { it.id == p.id })
                                                 if (editId == p.id) {
                                                     editId = null
@@ -514,7 +515,7 @@ fun TiendaApp(ctx: Context) {
                         var priceFilterExpanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(priceFilterExpanded,{priceFilterExpanded=!priceFilterExpanded}) {
                             OutlinedTextField(filterCategory,{},readOnly=true,label={Text("Categoría")},modifier=Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(priceFilterExpanded,{priceFilterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={filterCategory=c;priceFilterExpanded=false}) } }
+                            ExposedDropdownMenu(priceFilterExpanded,{priceFilterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={tapSound();filterCategory=c;priceFilterExpanded=false}) } }
                         }
                         val visiblePrices=products.filter { it.name.contains(searchText,true) && (filterCategory=="Todas" || it.category==filterCategory) }
                         LazyColumn {
@@ -538,10 +539,10 @@ fun TiendaApp(ctx: Context) {
                                 OutlinedTextField(value=customerName,onValueChange={customerName=it},label={Text("Cliente")},placeholder={Text("Nombre y apellido")},modifier=Modifier.weight(1.25f),singleLine=true,textStyle=MaterialTheme.typography.bodySmall)
                                 var customerPickerExpanded by remember { mutableStateOf(false) }
                                 Box(modifier=Modifier.weight(0.75f)) {
-                                    OutlinedButton(onClick={customerPickerExpanded=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=3.dp,vertical=4.dp)) { Text("GUARDADOS",maxLines=1,style=MaterialTheme.typography.labelSmall) }
+                                    OutlinedButton(onClick={tapSound();customerPickerExpanded=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=3.dp,vertical=4.dp)) { Text("GUARDADOS",maxLines=1,style=MaterialTheme.typography.labelSmall) }
                                     DropdownMenu(expanded=customerPickerExpanded,onDismissRequest={customerPickerExpanded=false}) {
-                                        customers.forEach { c -> DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;phoneNumber=c.phoneNumber;customerPickerExpanded=false}) }
-                                        if(customers.isEmpty()) DropdownMenuItem(text={Text("No hay clientes guardados")},onClick={customerPickerExpanded=false})
+                                        customers.forEach { c -> DropdownMenuItem(text={Text(c.name)},onClick={tapSound();customerName=c.name;phoneNumber=c.phoneNumber;customerPickerExpanded=false}) }
+                                        if(customers.isEmpty()) DropdownMenuItem(text={Text("No hay clientes guardados")},onClick={tapSound();customerPickerExpanded=false})
                                     }
                                 }
                             }
@@ -562,10 +563,10 @@ fun TiendaApp(ctx: Context) {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 var productExpanded by remember { mutableStateOf(false) }
-                                ExposedDropdownMenuBox(expanded=productExpanded,onExpandedChange={productExpanded=it},modifier=Modifier.weight(1.55f)) {
+                                ExposedDropdownMenuBox(expanded=productExpanded,onExpandedChange={if(it) tapSound();productExpanded=it},modifier=Modifier.weight(1.55f)) {
                                     OutlinedTextField(value=chosen?.let { "${it.name} · ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)}" } ?: "Elegir producto",onValueChange={},readOnly=true,label={Text("Artículo")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true)
                                     ExposedDropdownMenu(expanded=productExpanded,onDismissRequest={productExpanded=false}) {
-                                        products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;productExpanded=false}) }
+                                        products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={tapSound();chosen=p;productExpanded=false}) }
                                     }
                                 }
                                 OutlinedTextField(value=qty,onValueChange={qty=it},label={Text("Cantidad")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(0.65f),singleLine=true)
@@ -573,7 +574,7 @@ fun TiendaApp(ctx: Context) {
                             val quickQuantities=if(chosen?.unit=="kg") listOf("¼" to "0.25","½" to "0.5","¾" to "0.75","1" to "1","1½" to "1.5","2" to "2") else listOf("1" to "1","2" to "2","3" to "3","6" to "6")
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                 quickQuantities.forEach { (label,value) ->
-                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f).height(38.dp),contentPadding=PaddingValues(horizontal=1.dp,vertical=0.dp)) {
+                                    OutlinedButton(onClick={tapSound();qty=value},modifier=Modifier.weight(1f).height(38.dp),contentPadding=PaddingValues(horizontal=1.dp,vertical=0.dp)) {
                                         Text(label,style=MaterialTheme.typography.labelMedium)
                                     }
                                 }
@@ -581,7 +582,7 @@ fun TiendaApp(ctx: Context) {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 val previewQty=qty.replace(",",".").toDoubleOrNull()
                                 Text(if(chosen!=null && previewQty!=null && previewQty>0) "Importe: ${cash(chosen!!.price*previewQty)}" else "Selecciona artículo y cantidad",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick={tapSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
+                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             if(cart.isEmpty()) {
@@ -598,7 +599,7 @@ fun TiendaApp(ctx: Context) {
                                             trailingContent={
                                                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                                                     Text(cash(l.subtotal),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
-                                                    TextButton(onClick={cart=cart.filterIndexed { itemIndex, _ -> itemIndex!=index }},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp)) { Text("Quitar",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error) }
+                                                    TextButton(onClick={tapSound();cart=cart.filterIndexed { itemIndex, _ -> itemIndex!=index }},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp)) { Text("Quitar",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error) }
                                                 }
                                             }
                                         )
@@ -607,7 +608,7 @@ fun TiendaApp(ctx: Context) {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                                 Text("BOLETA · ${cart.size} artículo(s)",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
-                                if(cart.isNotEmpty()) TextButton(onClick={showClearCartDialog=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)) { Text("BORRAR BOLETA",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error) }
+                                if(cart.isNotEmpty()) TextButton(onClick={tapSound();showClearCartDialog=true},contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)) { Text("BORRAR BOLETA",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error) }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
@@ -633,7 +634,7 @@ fun TiendaApp(ctx: Context) {
                                     }
                                 },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text("FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                             }
-                            if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="1";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={showClearCartDialog=false}) { Text("Seguir revisando") }})
+                            if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={tapSound();cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="1";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={tapSound();showClearCartDialog=false}) { Text("Seguir revisando") }})
                         }
                     }
                     3 -> {
@@ -655,7 +656,7 @@ fun TiendaApp(ctx: Context) {
                                             Text("Anulada: ${sale.voidedAt}",style=MaterialTheme.typography.bodySmall)
                                             Text("Motivo: ${sale.voidReason}",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFFFB4AB))
                                         } else {
-                                            OutlinedButton(onClick={saleToVoid=sale;voidReason=""},modifier=Modifier.fillMaxWidth()) { Text("ANULAR VENTA") }
+                                            OutlinedButton(onClick={tapSound();saleToVoid=sale;voidReason=""},modifier=Modifier.fillMaxWidth()) { Text("ANULAR VENTA") }
                                         }
                                     }
                                 }
@@ -663,7 +664,7 @@ fun TiendaApp(ctx: Context) {
                             if(sales.isEmpty()) item { Text("Todavía no hay ventas registradas.") }
                         }
                         if(saleToVoid!=null) AlertDialog(
-                            onDismissRequest={saleToVoid=null},
+                            onDismissRequest={tapSound();saleToVoid=null},
                             title={Text("Confirmar anulación")},
                             text={
                                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -672,7 +673,8 @@ fun TiendaApp(ctx: Context) {
                                 }
                             },
                             confirmButton={TextButton(onClick={
-                                val target=saleToVoid
+                                tapSound()
+                                 val target=saleToVoid
                                 if(target!=null && voidReason.isNotBlank()) {
                                     val stamp=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale("es","PE")).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date())
                                     storeSales(sales.map { if(it.id==target.id) it.copy(voidedAt=stamp,voidReason=voidReason.trim()) else it })
@@ -680,7 +682,7 @@ fun TiendaApp(ctx: Context) {
                                     saleToVoid=null;voidReason="";successSound()
                                 } else notice="Escribe el motivo de la anulación"
                             }) { Text("Confirmar") }},
-                            dismissButton={TextButton(onClick={saleToVoid=null;voidReason=""}) { Text("Cancelar") }}
+                            dismissButton={TextButton(onClick={tapSound();saleToVoid=null;voidReason=""}) { Text("Cancelar") }}
                         )
                     }
                     4 -> {
@@ -703,7 +705,7 @@ fun TiendaApp(ctx: Context) {
                                             Button(onClick={tapSound();paymentAccount=c;paymentAmount=""},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("ABONAR") }
                                             OutlinedButton(onClick={tapSound();cancelAccount=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("PAGAR TODO") }
                                         }
-                                        if(c.phoneNumber.isNotBlank()) TextButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
+                                        if(c.phoneNumber.isNotBlank()) TextButton(onClick={tapSound();sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
                                     }
                                 }
                             }
@@ -712,10 +714,11 @@ fun TiendaApp(ctx: Context) {
                         }
                         if(cancelAccount!=null) {
                             val current=cancelAccount!!
-                            AlertDialog(onDismissRequest={cancelAccount=null},title={Text("¿Pagar toda la deuda?")},
+                            AlertDialog(onDismissRequest={tapSound();cancelAccount=null},title={Text("¿Pagar toda la deuda?")},
                                 text={Text("Se registrará un pago por ${cash(current.balance)} para ${current.customerName}. El saldo quedará en S/ 0.00 y la cuenta pasará al historial de cancelados.")},
                                 confirmButton={TextButton(onClick={
-                                    val latest=credits.firstOrNull { it.id==current.id }
+                                    tapSound()
+                                     val latest=credits.firstOrNull { it.id==current.id }
                                     if(latest!=null && latest.balance>0.009) {
                                         val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val amount=latest.balance
                                         storeCredits(credits.map { if(it.id==latest.id) it.copy(paid=it.paid+amount,balance=0.0,payments=it.payments+CreditPayment(date,amount),cancelledAt=date) else it })
@@ -725,17 +728,18 @@ fun TiendaApp(ctx: Context) {
                                     } else notice="Esta deuda ya está cancelada"
                                     cancelAccount=null
                                 }) { Text("Confirmar pago total") }},
-                                dismissButton={TextButton(onClick={cancelAccount=null}) { Text("Volver") }})
+                                dismissButton={TextButton(onClick={tapSound();cancelAccount=null}) { Text("Volver") }})
                         }
                         if(paymentAccount!=null) {
                             val current=paymentAccount!!
-                            AlertDialog(onDismissRequest={paymentAccount=null},title={Text("Registrar abono — ${current.customerName}")},
+                            AlertDialog(onDismissRequest={tapSound();paymentAccount=null},title={Text("Registrar abono — ${current.customerName}")},
                                 text={Column {
                                     Text("Saldo pendiente: ${cash(current.balance)}")
                                     OutlinedTextField(paymentAmount,{paymentAmount=it},label={Text("Monto del abono (S/)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
                                 }},
                                 confirmButton={TextButton(onClick={
-                                    val amount=paymentAmount.replace(",",".").toDoubleOrNull();val latest=credits.firstOrNull { it.id==current.id }
+                                    tapSound()
+                                     val amount=paymentAmount.replace(",",".").toDoubleOrNull();val latest=credits.firstOrNull { it.id==current.id }
                                     if(amount==null || amount<=0) notice="Ingresa un abono válido"
                                     else if(latest==null || latest.balance<=0.009) notice="Esta deuda ya no está pendiente"
                                     else if(amount>latest.balance+0.001) notice="El abono supera la deuda pendiente"
@@ -747,7 +751,7 @@ fun TiendaApp(ctx: Context) {
                                         paymentAccount=null;successSound()
                                     }
                                 }) { Text("Guardar abono") }},
-                                dismissButton={TextButton(onClick={paymentAccount=null}) { Text("Cancelar") }})
+                                dismissButton={TextButton(onClick={tapSound();paymentAccount=null}) { Text("Cancelar") }})
                         }
                     }
                     5 -> {
