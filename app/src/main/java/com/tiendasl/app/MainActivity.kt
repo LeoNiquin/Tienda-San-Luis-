@@ -44,6 +44,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun TiendaApp(ctx: Context) {
@@ -219,6 +220,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var phoneNumber by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     val total=cart.sumOf { it.subtotal }
+    val productSyncScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { writeAutomaticBackup() }
 
     fun storeProducts(v: List<Product>) {
@@ -494,7 +496,19 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                 tapSound()
                                 val p=price.replace(",",".").toDoubleOrNull()
                                 if(name.isBlank()||p==null||p<0) notice="Completa nombre y precio válido"
-                                else { successSound(); val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit,category) else products.map { if(it.id==id) Product(id,name.trim(),p,unit,category) else it }); name="";price="";unit="kg";category="Abarrotes";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
+                                else {
+                                    successSound()
+                                    val id=editId ?: System.currentTimeMillis()
+                                    val savedProduct=Product(id,name.trim(),p,unit,category)
+                                    storeProducts(if(editId==null) products+savedProduct else products.map { if(it.id==id) savedProduct else it })
+                                    name="";price="";unit="kg";category="Abarrotes";editId=null
+                                    notice="Guardando artículo y publicándolo en el catálogo..."
+                                    productSyncScope.launch {
+                                        runCatching { saveAdminProductToCloud(savedProduct, accessToken) }
+                                            .onSuccess { notice="Artículo guardado y visible en el catálogo público." }
+                                            .onFailure { notice="Se guardó en este teléfono, pero no se pudo publicar en la nube: ${it.message}. Revisa tu conexión e inténtalo de nuevo." }
+                                    }
+                                }
                             }) { Text(if(editId==null) "Guardar artículo" else "Actualizar precio") }
                             OutlinedButton(onClick={tapSound();name="";price="";unit="kg";category="Abarrotes";editId=null}) { Text("Limpiar") }
                         }
@@ -517,6 +531,12 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                             TextButton(onClick = {
                                                 tapSound()
                                                 storeProducts(products.filterNot { it.id == p.id })
+                                                notice = "Eliminando artículo del catálogo..."
+                                                productSyncScope.launch {
+                                                    runCatching { deleteAdminProductFromCloud(p.id, accessToken) }
+                                                        .onSuccess { notice = "Artículo eliminado también del catálogo público." }
+                                                        .onFailure { notice = "Se eliminó del teléfono, pero no de la nube: ${it.message}" }
+                                                }
                                                 if (editId == p.id) {
                                                     editId = null
                                                     name = ""
