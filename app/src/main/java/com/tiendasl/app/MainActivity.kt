@@ -1,6 +1,7 @@
 package com.tiendasl.app
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -29,9 +30,9 @@ import java.util.Locale
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
-data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado")
+data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "")
 data class CreditPayment(val date: String, val amount: Double)
-data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList())
+data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,7 +93,7 @@ fun TiendaApp(ctx: Context) {
         (0 until a.length()).map { i ->
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines")
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
-            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"))
+            Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""))
         }
     }.getOrDefault(emptyList())
     fun readCredits(): List<CreditAccount> = runCatching {
@@ -101,7 +102,7 @@ fun TiendaApp(ctx: Context) {
             val o=a.getJSONObject(i); val ls=o.getJSONArray("lines"); val ps=o.optJSONArray("payments") ?: JSONArray()
             val lines=(0 until ls.length()).map { j -> ls.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } }
             val payments=(0 until ps.length()).map { j -> ps.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } }
-            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments)
+            CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),lines,o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),payments,o.optString("phoneNumber",""))
         }
     }.getOrDefault(emptyList())
     var credits by remember { mutableStateOf(readCredits()) }
@@ -123,6 +124,7 @@ fun TiendaApp(ctx: Context) {
     var cart by remember { mutableStateOf(listOf<Line>()) }
     var received by remember { mutableStateOf("") }
     var customerName by remember { mutableStateOf("") }
+    var phoneNumber by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     val total=cart.sumOf { it.subtotal }
 
@@ -137,11 +139,32 @@ fun TiendaApp(ctx: Context) {
         }
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
     }
-    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
+    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
+    fun sendWhatsApp(phone: String, message: String) {
+        val digits=phone.filter { it.isDigit() }
+        val international=when { digits.length==9 -> "51$digits"; digits.startsWith("51") -> digits; else -> digits }
+        if(international.length !in 11..15) { notice="Número de WhatsApp inválido. Usa 9 dígitos de Perú."; return }
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/$international?text=${Uri.encode(message)}"))) }
+            .onFailure { notice="No se pudo abrir WhatsApp: ${it.message}" }
+    }
+    fun receiptText(date: String, customer: String, lines: List<Line>, amount: Double, status: String, paid: Double, balance: Double): String = buildString {
+        appendLine("*TIENDA SAN LUIS*")
+        appendLine("BOLETA DE VENTA")
+        appendLine("Fecha: $date")
+        appendLine("Cliente: $customer")
+        appendLine("------------------------")
+        lines.forEach { appendLine("${it.name}  ${num(it.qty)} ${it.unit} x ${cash(it.price)} = ${cash(it.subtotal)}") }
+        appendLine("------------------------")
+        appendLine("TOTAL: ${cash(amount)}")
+        appendLine("Estado: $status")
+        appendLine("Abonado: ${cash(paid)}")
+        appendLine("Saldo pendiente: ${cash(balance)}")
+        appendLine("¡Gracias por su compra!")
+    }
     fun storeCredits(v: List<CreditAccount>) {
         credits=v
         prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
-            put(JSONObject().put("id",c.id).put("customerName",c.customerName).put("date",c.date).put("total",c.total).put("paid",c.paid).put("balance",c.balance)
+            put(JSONObject().put("id",c.id).put("customerName",c.customerName).put("phoneNumber",c.phoneNumber).put("date",c.date).put("total",c.total).put("paid",c.paid).put("balance",c.balance)
                 .put("lines",JSONArray().apply { c.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })
                 .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
         } }.toString()).apply()
@@ -160,7 +183,7 @@ fun TiendaApp(ctx: Context) {
             val pa=root.getJSONArray("products"); val sa=root.optJSONArray("sales") ?: JSONArray()
             val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit"),o.optString("category","Otros")) } }
             storeProducts(parsed)
-            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado")) } }
+            val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber","")) } }
             storeSales(restored)
             val ca=root.optJSONArray("credits") ?: JSONArray()
             val restoredCredits=(0 until ca.length()).map { i -> ca.getJSONObject(i).let { o ->
@@ -168,7 +191,7 @@ fun TiendaApp(ctx: Context) {
                 CreditAccount(o.getLong("id"),o.getString("customerName"),o.getString("date"),
                     (0 until la.length()).map { j -> la.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },
                     o.getDouble("total"),o.getDouble("paid"),o.getDouble("balance"),
-                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } })
+                    (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""))
             } }
             storeCredits(restoredCredits); notice="Importados ${parsed.size} artículos y ${restoredCredits.size} fiados"
         }.onFailure { notice="Archivo inválido: ${it.message}" }
@@ -299,6 +322,7 @@ fun TiendaApp(ctx: Context) {
                         SectionBanner("CALCULADORA", "Calcula cantidades y totales", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         OutlinedTextField(customerName,{customerName=it},label={Text("Nombre del cliente (ej. Juan)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        OutlinedTextField(phoneNumber,{phoneNumber=it.filter { ch -> ch.isDigit() || ch=='+' }.take(16)},label={Text("WhatsApp del cliente (9 dígitos)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.fillMaxWidth(),singleLine=true)
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
                             OutlinedTextField(chosen?.let { "${it.name} — ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)} / ${it.unit}" } ?: "Elegir producto",{},readOnly=true,modifier=Modifier.menuAnchor().fillMaxWidth())
@@ -311,7 +335,7 @@ fun TiendaApp(ctx: Context) {
                         OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
                         received.replace(",",".").toDoubleOrNull()?.let { Text(if(it>=total) "Vuelto: ${cash(it-total)}" else "Falta: ${cash(total-it)}") }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
-                            Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total,customerName.trim().ifBlank { "Cliente no especificado" }))+sales);cart=emptyList();received="";customerName="";notice="Venta guardada" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Guardar venta") }
+                            Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total,customerName.trim().ifBlank { "Cliente no especificado" },phoneNumber))+sales);val receipt=receiptText(date,customerName.trim().ifBlank { "Cliente no especificado" },cart,total,"PAGADO",total,0.0);val destination=phoneNumber;cart=emptyList();received="";customerName="";phoneNumber="";notice="Venta guardada. Abriendo WhatsApp";if(destination.isNotBlank()) sendWhatsApp(destination,receipt) else notice="Venta guardada. Ingresa WhatsApp para enviar la boleta" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Guardar venta") }
                             OutlinedButton(onClick={
                                 tapSound()
                                 val paid=received.replace(",",".").toDoubleOrNull() ?: 0.0
@@ -320,8 +344,8 @@ fun TiendaApp(ctx: Context) {
                                 else if(paid<0 || paid>total) notice="El abono debe estar entre S/ 0.00 y el total"
                                 else {
                                     val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                    val account=CreditAccount(System.currentTimeMillis(),customerName.trim(),date,cart,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList())
-                                    storeCredits(listOf(account)+credits);cart=emptyList();received="";customerName="";notice="Fiado registrado. Pendiente: ${cash(account.balance)}"
+                                    val account=CreditAccount(System.currentTimeMillis(),customerName.trim(),date,cart,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),phoneNumber)
+                                    storeCredits(listOf(account)+credits);val receipt=receiptText(date,account.customerName,cart,total,"FIADO",paid,account.balance);val destination=phoneNumber;cart=emptyList();received="";customerName="";phoneNumber="";notice="Fiado registrado. Pendiente: ${cash(account.balance)}";if(destination.isNotBlank()) sendWhatsApp(destination,receipt) else notice="Fiado registrado. Ingresa WhatsApp para enviar la boleta"
                                 }
                             },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Dejar fiado") }
                         }
