@@ -693,13 +693,13 @@ fun TiendaApp(ctx: Context) {
                         fun periodKey(value:String):Int {
                             val parsed=runCatching { dayFormat.parse(value.take(10)) }.getOrNull() ?: return 0
                             val cal=java.util.Calendar.getInstance(TimeZone.getTimeZone("America/Lima"),Locale("es","PE"));cal.time=parsed
-                            return cal.get(java.util.Calendar.YEAR)*1000+(cal.get(java.util.Calendar.MONTH)+1)*2+if(cal.get(java.util.Calendar.DAY_OF_MONTH)<=15) 1 else 2
+                            return cal.get(java.util.Calendar.YEAR)*1000+(cal.get(java.util.Calendar.MONTH)+1)*2+if(cal.get(java.util.Calendar.DAY_OF_MONTH)<=15) 0 else 1
                         }
                         fun periodLabel(key:Int):String {
                             val year=key/1000;val month=(key%1000)/2;val half=key%2
                             val cal=java.util.Calendar.getInstance(TimeZone.getTimeZone("America/Lima"),Locale("es","PE"));cal.set(year,month-1,1)
                             val monthName=monthFormat.format(cal.time)
-                            return if(half==1) "1 al 15 de "+monthName else "16 al "+cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)+" de "+monthName
+                            return if(half==0) "1 al 15 de "+monthName else "16 al "+cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)+" de "+monthName
                         }
                         val currentKey=periodKey(today)
                         val periodKeys=(sales.map { periodKey(it.date) }+credits.flatMap { it.creditSales.map { x -> periodKey(x.date) } }+credits.flatMap { it.payments.map { x -> periodKey(x.date) } }+listOf(currentKey)).filter { it>0 }.distinct().sortedDescending()
