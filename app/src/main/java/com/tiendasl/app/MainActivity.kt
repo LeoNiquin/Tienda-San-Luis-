@@ -78,6 +78,36 @@ private fun SectionBanner(title: String, subtitle: String, accent: androidx.comp
     }
 }
 
+@Composable
+private fun Animated3DCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val motion = rememberInfiniteTransition(label = "cardMotion")
+    val tilt by motion.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "cardTilt"
+    )
+    val elevation by motion.animateFloat(
+        initialValue = 7f,
+        targetValue = 11f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "cardElevation"
+    )
+    ElevatedCard(
+        modifier = modifier.graphicsLayer {
+            rotationX = tilt
+            cameraDistance = 22f * density
+        },
+        shape = MaterialTheme.shapes.extraLarge,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = elevation.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF252B33)),
+        content = content
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TiendaApp(ctx: Context) {
@@ -405,7 +435,7 @@ fun TiendaApp(ctx: Context) {
                         }
                         TextButton(onClick={cart=emptyList();received=""}) { Text("Vaciar compra") }
                     }
-                    3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
+                    3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
                     4 -> {
                         SectionBanner("FIADOS Y CUENTAS POR COBRAR","Controla deudas y abonos de tus clientes",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
                         Text("CLIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
@@ -436,7 +466,7 @@ fun TiendaApp(ctx: Context) {
                         LazyColumn(Modifier.weight(1f)) {
                             item { Text("FIADOS PENDIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D)) }
                             items(credits.filter { it.balance > 0.009 },key={it.id}) { c ->
-                                ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                         Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                                         Text("PENDIENTE",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
@@ -453,7 +483,7 @@ fun TiendaApp(ctx: Context) {
                             if(credits.none { it.balance > 0.009 }) item { Text("No hay deudas pendientes.") }
                             item { HorizontalDivider(); Text("FIADOS CANCELADOS · HISTORIAL",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
                             items(credits.filter { it.balance <= 0.009 },key={it.id}) { c ->
-                                ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                Animated3DCard(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                         Text(c.customerName,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                                         Text("CANCELADO",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
