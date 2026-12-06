@@ -360,6 +360,7 @@ fun TiendaApp(ctx: Context) {
                         SectionBanner("CALCULADORA", "Calcula cantidades y totales", androidx.compose.ui.graphics.Color(0xFFB58BFF), "＋")
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         OutlinedTextField(customerName,{customerName=it},label={Text("Nombre y apellido del cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        OutlinedTextField(phoneNumber,{phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp del cliente (opcional, 9 dígitos)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.fillMaxWidth(),singleLine=true)
                                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
                             OutlinedTextField(chosen?.let { "${it.name} — ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)} / ${it.unit}" } ?: "Elegir producto",{},readOnly=true,modifier=Modifier.menuAnchor().fillMaxWidth())
@@ -369,10 +370,11 @@ fun TiendaApp(ctx: Context) {
                         Button(onClick={ tapSound(); val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
                         LazyColumn(Modifier.weight(1f)) { items(cart) { l -> ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)}) } } 
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
-                        OutlinedTextField(received,{received=it},label={Text("Dinero recibido (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(received,{received=it},label={Text("Abono inicial (si el cliente entrega algo)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        Text("Si no paga todo, registra aquí lo que entrega ahora. El resto quedará como saldo pendiente.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFCBD0D5))
                         received.replace(",",".").toDoubleOrNull()?.let { Text(if(it>=total) "Vuelto: ${cash(it-total)}" else "Falta: ${cash(total-it)}") }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
-                            Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());storeSales(listOf(Sale(date,cart,total,customerName.trim().ifBlank { "Cliente no especificado" },phoneNumber))+sales);cart=emptyList();received="";customerName="";phoneNumber="";notice="Venta guardada correctamente" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Guardar venta") }
+                            Button(onClick={successSound();if(cart.isEmpty()) notice="Agrega productos" else { val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val client=customerName.trim().ifBlank { "Cliente no especificado" };val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();received="";customerName="";phoneNumber="" }},enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Pagar y enviar boleta") }
                             OutlinedButton(onClick={
                                 tapSound()
                                 val paid=received.replace(",",".").toDoubleOrNull() ?: 0.0
@@ -388,15 +390,16 @@ fun TiendaApp(ctx: Context) {
                                     val creditLines=cart.map { it.copy(productId=null) }
                                     val account=if(existing!=null) existing.copy(
                                         customerName=customerName.trim(),
+                                        phoneNumber=phoneNumber.ifBlank { existing.phoneNumber },
                                         date=date,
                                         lines=existing.lines+creditLines,
                                         total=existing.total+total,
                                         paid=existing.paid+paid,
                                         balance=existing.balance+(total-paid),
                                         payments=existing.payments+(if(paid>0) listOf(CreditPayment(date,paid)) else emptyList()),
-                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,paid,(total-paid).coerceAtLeast(0.0),if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),cancelledAt=if(total-paid<=0.009) date else "")
+                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,creditLines,total,paid,(total-paid).coerceAtLeast(0.0),if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),phoneNumber=phoneNumber,cancelledAt=if(total-paid<=0.009) date else "")
                                     val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
-                                    storeCredits(updatedCredits); if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers); cart=emptyList();received="";customerName="";phoneNumber="";notice="Fiado agregado a la cuenta. Deuda acumulada: ${cash(account.balance)}"
+                                    storeCredits(updatedCredits); if(customers.none { it.name.trim().equals(customerName.trim(),ignoreCase=true) }) storeCustomers(listOf(Customer(System.currentTimeMillis(),customerName.trim()))+customers); val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",paid,total-paid); if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt); cart=emptyList();received="";customerName="";phoneNumber="";if(account.balance>0.009) notice="Fiado registrado. Abono inicial: ${cash(paid)} · Saldo pendiente: ${cash(account.balance)}" else notice="Compra pagada completamente. Cuenta guardada."
                                 }
                             },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Dejar fiado") }
                         }
@@ -442,7 +445,8 @@ fun TiendaApp(ctx: Context) {
                                         Text("Debe: ${cash(c.balance)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFFFFB74D))
                                         c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
                                         c.payments.forEachIndexed { index,p -> Text("Abono ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar abono") }
+                                        Button(onClick={paymentAccount=c;paymentAmount=""},modifier=Modifier.fillMaxWidth()) { Text("Registrar pago o abono") }
+                                        if(c.phoneNumber.isNotBlank()) OutlinedButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
                                     }
                                 }
                             }
@@ -459,6 +463,7 @@ fun TiendaApp(ctx: Context) {
                                         Text("Saldo: ${cash(0.0)}",fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         c.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") }
                                         c.payments.forEachIndexed { index,p -> Text("Pago ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
+                                        if(c.phoneNumber.isNotBlank()) OutlinedButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"CANCELADO",c.paid,0.0))},modifier=Modifier.fillMaxWidth()) { Text("Enviar boleta cancelada por WhatsApp") }
                                     }
                                 }
                             }
