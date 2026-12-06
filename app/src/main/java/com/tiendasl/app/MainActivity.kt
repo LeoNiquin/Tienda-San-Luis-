@@ -344,8 +344,22 @@ fun TiendaApp(ctx: Context) {
                                 else if(paid<0 || paid>total) notice="El abono debe estar entre S/ 0.00 y el total"
                                 else {
                                     val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
-                                    val account=CreditAccount(System.currentTimeMillis(),customerName.trim(),date,cart,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),phoneNumber)
-                                    storeCredits(listOf(account)+credits);val receipt=receiptText(date,account.customerName,cart,total,"FIADO",paid,account.balance);val destination=phoneNumber;cart=emptyList();received="";customerName="";phoneNumber="";notice="Fiado registrado. Pendiente: ${cash(account.balance)}";if(destination.isNotBlank()) sendWhatsApp(destination,receipt) else notice="Fiado registrado. Ingresa WhatsApp para enviar la boleta"
+                                    val existing=credits.firstOrNull { old ->
+                                        if(phoneNumber.isNotBlank() && old.phoneNumber.isNotBlank()) old.phoneNumber.filter(Char::isDigit)==phoneNumber.filter(Char::isDigit)
+                                        else old.customerName.trim().equals(customerName.trim(),ignoreCase=true)
+                                    }
+                                    val account=if(existing!=null) existing.copy(
+                                        customerName=customerName.trim(),
+                                        date=date,
+                                        lines=existing.lines+cart,
+                                        total=existing.total+total,
+                                        paid=existing.paid+paid,
+                                        balance=existing.balance+(total-paid),
+                                        payments=existing.payments+(if(paid>0) listOf(CreditPayment(date,paid)) else emptyList()),
+                                        phoneNumber=phoneNumber.ifBlank { existing.phoneNumber }
+                                    ) else CreditAccount(System.currentTimeMillis(),customerName.trim(),date,cart,total,paid,total-paid,if(paid>0) listOf(CreditPayment(date,paid)) else emptyList(),phoneNumber)
+                                    val updatedCredits=if(existing!=null) credits.map { if(it.id==existing.id) account else it } else listOf(account)+credits
+                                    storeCredits(updatedCredits);val receipt=receiptText(date,account.customerName,cart,total,"FIADO",paid,account.balance);val destination=phoneNumber.ifBlank { account.phoneNumber };cart=emptyList();received="";customerName="";phoneNumber="";notice="Fiado agregado a la cuenta. Deuda acumulada: ${cash(account.balance)}";if(destination.isNotBlank()) sendWhatsApp(destination,receipt) else notice="Fiado agregado. Ingresa WhatsApp para enviar la boleta"
                                 }
                             },enabled=cart.isNotEmpty(),modifier=Modifier.weight(1f)) { Text("Dejar fiado") }
                         }
