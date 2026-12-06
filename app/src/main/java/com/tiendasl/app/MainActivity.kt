@@ -403,30 +403,53 @@ fun TiendaApp(ctx: Context) {
                             Triple("Pasta dental","Higiene personal","unidad"), Triple("Desodorante","Higiene personal","unidad"), Triple("Toallas higiénicas","Higiene personal","paquete"),
                             Triple("Comida para perro","Mascotas","bolsa"), Triple("Comida para gato","Mascotas","bolsa")
                         )
-                        Text("NOMBRE DE ARTÍCULOS",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=miningYellow)
-                        OutlinedTextField(
-                            value=catalogSearch,
-                            onValueChange={catalogSearch=it},
-                            label={Text("Buscar artículo")},
-                            placeholder={Text("Ej. arroz, gaseosa, jabón...")},
-                            singleLine=true,
-                            modifier=Modifier.fillMaxWidth()
-                        )
-                        Text("Escribe para encontrarlo o baja por las categorías. Si no aparece, puedes escribirlo manualmente.",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
-                        val filteredCatalog = catalogItems.filter { it.first.contains(catalogSearch.trim(), ignoreCase=true) || it.second.contains(catalogSearch.trim(), ignoreCase=true) }
-                        categories.forEach { cat ->
-                            val itemsInCategory = filteredCatalog.filter { it.second == cat }
-                            if (itemsInCategory.isNotEmpty()) {
-                                Text(cat,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
-                                itemsInCategory.chunked(2).forEach { pair ->
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        pair.forEach { item ->
-                                            OutlinedButton(
-                                                onClick={ name=item.first; category=item.second; unit=item.third },
-                                                modifier=Modifier.weight(1f)
-                                            ) { Text(item.first, maxLines=1) }
+                        var catalogExpanded by remember { mutableStateOf(false) }
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick={catalogExpanded=true},
+                                modifier=Modifier.fillMaxWidth(),
+                                contentPadding=PaddingValues(horizontal=12.dp,vertical=14.dp)
+                            ) {
+                                Text("☷  ELEGIR ARTÍCULO DE LA LISTA",fontWeight=FontWeight.Bold)
+                            }
+                            DropdownMenu(
+                                expanded=catalogExpanded,
+                                onDismissRequest={catalogExpanded=false},
+                                modifier=Modifier.fillMaxWidth(0.92f).heightIn(max=420.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value=catalogSearch,
+                                    onValueChange={catalogSearch=it},
+                                    label={Text("Buscar artículo")},
+                                    placeholder={Text("Arroz, gaseosa, jabón...")},
+                                    singleLine=true,
+                                    modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp)
+                                )
+                                val filteredCatalog = catalogItems.filter {
+                                    it.first.contains(catalogSearch.trim(),ignoreCase=true) ||
+                                    it.second.contains(catalogSearch.trim(),ignoreCase=true)
+                                }
+                                Column(Modifier.heightIn(max=330.dp).verticalScroll(rememberScrollState())) {
+                                    categories.forEach { cat ->
+                                        val itemsInCategory=filteredCatalog.filter { it.second==cat }
+                                        if(itemsInCategory.isNotEmpty()) {
+                                            Text(cat,modifier=Modifier.padding(start=12.dp,top=8.dp,bottom=4.dp),fontWeight=FontWeight.Bold,color=miningYellow)
+                                            itemsInCategory.forEach { item ->
+                                                DropdownMenuItem(
+                                                    text={Text(item.first)},
+                                                    onClick={
+                                                        name=item.first
+                                                        category=item.second
+                                                        unit=item.third
+                                                        catalogExpanded=false
+                                                        catalogSearch=""
+                                                    }
+                                                )
+                                            }
                                         }
-                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                    if(filteredCatalog.isEmpty()) {
+                                        Text("No se encontró. Puedes escribir el nombre manualmente.",modifier=Modifier.padding(12.dp),style=MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
