@@ -23,7 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Product(val id: Long, val name: String, val price: Double, val unit: String)
+data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double)
 
@@ -43,7 +43,7 @@ fun TiendaApp(ctx: Context) {
     val prefs = remember { ctx.getSharedPreferences("tienda_san_luis", Context.MODE_PRIVATE) }
     fun readProducts(): List<Product> = runCatching {
         val a = JSONArray(prefs.getString("products", "[]"))
-        (0 until a.length()).map { i -> a.getJSONObject(i).let { Product(it.getLong("id"), it.getString("name"), it.getDouble("price"), it.getString("unit")) } }
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Product(it.getLong("id"), it.getString("name"), it.getDouble("price"), it.getString("unit"), it.optString("category", "Otros")) } }
     }.getOrDefault(emptyList())
     fun readSales(): List<Sale> = runCatching {
         val a = JSONArray(prefs.getString("sales", "[]"))
@@ -59,6 +59,10 @@ fun TiendaApp(ctx: Context) {
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf("kg") }
+    val categories = listOf("Abarrotes","Bebidas","Lácteos","Limpieza","Snacks","Frutas y verduras","Otros")
+    var category by remember { mutableStateOf("Abarrotes") }
+    var searchText by remember { mutableStateOf("") }
+    var filterCategory by remember { mutableStateOf("Todas") }
     var editId by remember { mutableStateOf<Long?>(null) }
     var chosen by remember { mutableStateOf<Product?>(null) }
     var qty by remember { mutableStateOf("1") }
@@ -76,7 +80,7 @@ fun TiendaApp(ctx: Context) {
             else if(current!=null) line.copy(name=current.name,unit=current.unit,price=current.price)
             else line
         }
-        prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit)) } }.toString()).apply()
+        prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
     }
     fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
 
@@ -91,7 +95,7 @@ fun TiendaApp(ctx: Context) {
         if (uri != null) runCatching {
             val root=ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { JSONObject(it.readText()) }
             val pa=root.getJSONArray("products"); val sa=root.optJSONArray("sales") ?: JSONArray()
-            val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit")) } }
+            val parsed=(0 until pa.length()).map { pa.getJSONObject(it).let { o -> Product(o.getLong("id"),o.getString("name"),o.getDouble("price"),o.getString("unit"),o.optString("category","Otros")) } }
             storeProducts(parsed)
             val restored=(0 until sa.length()).map { i -> sa.getJSONObject(i).let { o -> val a=o.getJSONArray("lines"); Sale(o.getString("date"),(0 until a.length()).map { j -> a.getJSONObject(j).let { Line(it.getString("name"),it.getString("unit"),it.getDouble("price"),it.getDouble("qty")) } },o.getDouble("total")) } }
             storeSales(restored); notice="Importados ${parsed.size} artículos"
@@ -112,18 +116,40 @@ fun TiendaApp(ctx: Context) {
                             OutlinedTextField(unit,{},readOnly=true,label={Text("Unidad / presentación")},modifier=Modifier.menuAnchor().fillMaxWidth())
                             ExposedDropdownMenu(expanded,{expanded=false}) { listOf("kg","g","unidad","bolsa","botella","paquete","litro","4 kg","docena").forEach { u -> DropdownMenuItem(text={Text(u)},onClick={unit=u;expanded=false}) } }
                         }
+                        var categoryExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(categoryExpanded,{categoryExpanded=!categoryExpanded}) {
+                            OutlinedTextField(category,{},readOnly=true,label={Text("Categoría")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(categoryExpanded,{categoryExpanded=false}) { categories.forEach { c -> DropdownMenuItem(text={Text(c)},onClick={category=c;categoryExpanded=false}) } }
+                        }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Button(onClick={
                                 val p=price.replace(",",".").toDoubleOrNull()
                                 if(name.isBlank()||p==null||p<0) notice="Completa nombre y precio válido"
-                                else { val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit) else products.map { if(it.id==id) Product(id,name.trim(),p,unit) else it }); name="";price="";unit="kg";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
+                                else { val id=editId ?: System.currentTimeMillis(); storeProducts(if(editId==null) products+Product(id,name.trim(),p,unit,category) else products.map { if(it.id==id) Product(id,name.trim(),p,unit,category) else it }); name="";price="";unit="kg";category="Abarrotes";editId=null;notice="Artículo guardado; lista y calculadora actualizadas" }
                             }) { Text(if(editId==null) "Guardar artículo" else "Actualizar precio") }
-                            OutlinedButton(onClick={name="";price="";unit="kg";editId=null}) { Text("Limpiar") }
+                            OutlinedButton(onClick={name="";price="";unit="kg";category="Abarrotes";editId=null}) { Text("Limpiar") }
                         }
                         Text("Registrados: ${products.size}",fontWeight=FontWeight.Bold)
-                        LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${cash(p.price)} / ${p.unit}")},trailingContent={Row { TextButton(onClick={editId=p.id;name=p.name;price=num(p.price);unit=p.unit}){Text("Editar")}; TextButton(onClick={storeProducts(products.filterNot { it.id==p.id }); if(editId==p.id){editId=null;name="";price=""};notice="Artículo eliminado") { Text("Eliminar",color=MaterialTheme.colorScheme.error) } }}); HorizontalDivider() } }
+                        OutlinedTextField(searchText,{searchText=it},label={Text("Buscar artículo")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        var filterExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(filterExpanded,{filterExpanded=!filterExpanded}) {
+                            OutlinedTextField(filterCategory,{},readOnly=true,label={Text("Filtrar categoría")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(filterExpanded,{filterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={filterCategory=c;filterExpanded=false}) } }
+                        }
+                        val visibleProducts=products.filter { it.name.contains(searchText,true) && (filterCategory=="Todas" || it.category==filterCategory) }
+                        LazyColumn { items(visibleProducts,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${cash(p.price)} / ${p.unit} · ${p.category}")},trailingContent={Row { TextButton(onClick={editId=p.id;name=p.name;price=num(p.price);unit=p.unit;category=p.category}){Text("Editar")}; TextButton(onClick={storeProducts(products.filterNot { it.id==p.id }); if(editId==p.id){editId=null;name="";price=""};notice="Artículo eliminado") { Text("Eliminar",color=MaterialTheme.colorScheme.error) } }}); HorizontalDivider() } }
                     }
-                    1 -> { Text("Lista de precios",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(products,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("Por ${p.unit}")},trailingContent={Text(cash(p.price),fontWeight=FontWeight.Bold)}); HorizontalDivider() } } }
+                    1 -> {
+                        Text("Lista de precios",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        OutlinedTextField(searchText,{searchText=it},label={Text("Buscar artículo")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        var priceFilterExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(priceFilterExpanded,{priceFilterExpanded=!priceFilterExpanded}) {
+                            OutlinedTextField(filterCategory,{},readOnly=true,label={Text("Categoría")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(priceFilterExpanded,{priceFilterExpanded=false}) { (listOf("Todas")+categories).forEach { c -> DropdownMenuItem(text={Text(c)},onClick={filterCategory=c;priceFilterExpanded=false}) } }
+                        }
+                        val visiblePrices=products.filter { it.name.contains(searchText,true) && (filterCategory=="Todas" || it.category==filterCategory) }
+                        LazyColumn { items(visiblePrices,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("Por ${p.unit} · ${p.category}")},trailingContent={Text(cash(p.price),fontWeight=FontWeight.Bold)}); HorizontalDivider() } }
+                    }
                     2 -> {
                         Text("Calculadora de compras",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         var expanded by remember { mutableStateOf(false) }
