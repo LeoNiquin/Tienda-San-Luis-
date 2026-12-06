@@ -265,6 +265,12 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         chosen = chosen?.let { selected -> currentProducts.firstOrNull { it.id == selected.id } }
     }
 
+    // Revisa también el catálogo inicial y cada actualización: el carrito nunca
+    // conserva líneas de productos que ya no existen en la lista vigente.
+    LaunchedEffect(products.map { it.id }) {
+        reconcileCartWithProducts(products)
+    }
+
     fun applyCloudSnapshot(payload: JSONObject, revision: Long) {
         val editor = prefs.edit()
         listOf("products", "sales", "credits", "customers").forEach { key ->
