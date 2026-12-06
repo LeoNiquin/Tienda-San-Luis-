@@ -96,6 +96,29 @@ fun TiendaApp(ctx: Context) {
             Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""))
         }
     }.getOrDefault(emptyList())
+    // Mantiene un único respaldo automático: cada guardado reemplaza el archivo anterior.
+    fun writeAutomaticBackup() {
+        runCatching {
+            val root=JSONObject()
+                .put("backupVersion",1)
+                .put("savedAt",System.currentTimeMillis())
+                .put("products",JSONArray(prefs.getString("products","[]")))
+                .put("sales",JSONArray(prefs.getString("sales","[]")))
+                .put("credits",JSONArray(prefs.getString("credits","[]")))
+            val target=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
+            val temp=java.io.File(ctx.filesDir,"tienda_san_luis_backup.tmp")
+            temp.writeText(root.toString(),Charsets.UTF_8)
+            if(target.exists() && !target.delete()) error("No se pudo reemplazar el respaldo anterior")
+            if(!temp.renameTo(target)) {
+                temp.copyTo(target,overwrite=true)
+                temp.delete()
+            }
+            prefs.edit().putLong("backup_last_saved",System.currentTimeMillis()).apply()
+        }.onFailure {
+            prefs.edit().putString("backup_last_error",it.message ?: "Error de respaldo").apply()
+        }
+    }
+
     fun readCredits(): List<CreditAccount> = runCatching {
         val a=JSONArray(prefs.getString("credits","[]"))
         (0 until a.length()).map { i ->
@@ -138,8 +161,9 @@ fun TiendaApp(ctx: Context) {
             else line
         }
         prefs.edit().putString("products", JSONArray().apply { v.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("price",it.price).put("unit",it.unit).put("category",it.category)) } }.toString()).apply()
+        writeAutomaticBackup()
     }
-    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply() }
+    fun storeSales(v: List<Sale>) { sales=v; prefs.edit().putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup() }
     fun sendWhatsApp(phone: String, message: String) {
         val digits=phone.filter { it.isDigit() }
         val international=when { digits.length==9 -> "51$digits"; digits.startsWith("51") -> digits; else -> digits }
@@ -168,6 +192,7 @@ fun TiendaApp(ctx: Context) {
                 .put("lines",JSONArray().apply { c.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })
                 .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
         } }.toString()).apply()
+        writeAutomaticBackup()
     }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
@@ -411,7 +436,7 @@ fun TiendaApp(ctx: Context) {
                             )
                         }
                     }
-                    5 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo local",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Exporta el archivo y pásalo a otro teléfono. Luego impórtalo aquí para recuperar productos, precios e historial.");Button(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("Importar reemplaza los datos actuales. Exporta antes una copia para evitar pérdidas.",style=MaterialTheme.typography.bodySmall) }
+                    5 -> { SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓"); Text("Respaldo automático",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("La aplicación actualiza un único archivo privado con tus artículos, ventas y cuentas fiadas. Cada guardado reemplaza el respaldo anterior; no crea copias repetidas.");val backupFile=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json");Text(if(backupFile.exists()) "Último respaldo: ${SimpleDateFormat(\"dd/MM/yyyy HH:mm\",Locale.getDefault()).format(Date(prefs.getLong(\"backup_last_saved\",backupFile.lastModified())))}" else "Aún no hay respaldo automático");Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo automático actualizado"},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") };HorizontalDivider();Text("Copia para cambiar de teléfono",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold);Text("También puedes exportar un archivo y guardarlo en Google Drive o compartirlo. Para recuperarlo, impórtalo en el otro teléfono.");Button(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") };OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") };Text("La importación reemplaza los datos actuales. Conserva una copia antes de importar.",style=MaterialTheme.typography.bodySmall) }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
             }
