@@ -93,6 +93,25 @@ suspend fun deleteAdminProductFromCloud(productId: Long, accessToken: String) = 
     supabaseRequest("/rest/v1/products?id=eq.$productId", "DELETE", bearer = accessToken)
 }
 
+suspend fun syncSaleToCloud(sale: Sale, accessToken: String) = withContext(Dispatchers.IO) {
+    val lines = JSONArray().apply {
+        sale.lines.forEach { line ->
+            put(JSONObject().put("name", line.name).put("unit", line.unit).put("price", line.price).put("quantity", line.qty))
+        }
+    }
+    val body = JSONObject()
+        .put("id", sale.id)
+        .put("sale_date", sale.date)
+        .put("customer_name", sale.customerName)
+        .put("phone_number", sale.phoneNumber)
+        .put("total", sale.total)
+        .put("lines", lines)
+        .put("voided_at", sale.voidedAt)
+        .put("void_reason", sale.voidReason)
+        .put("source_order_id", sale.sourceOrderId ?: JSONObject.NULL)
+    supabaseRequest("/rest/v1/sales?on_conflict=id", "POST", body, accessToken, "resolution=merge-duplicates,return=minimal")
+}
+
 private suspend fun fetchPublicCatalog(): List<Product> = withContext(Dispatchers.IO) {
     val response = supabaseRequest("/rest/v1/products?select=id,name,price,unit,category&is_public=eq.true&order=name.asc")
     val rows = JSONArray(response)
