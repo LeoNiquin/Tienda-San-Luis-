@@ -1,6 +1,19 @@
 package com.tiendasl.app
 
 import android.content.Context
+import androidx.compose.runtime.*
+
+@Composable
+fun TiendaApp(ctx: Context) {
+    var accessToken by remember { mutableStateOf<String?>(null) }
+    if (accessToken == null) {
+        SupabaseAccessScreen(onLogin = { token -> accessToken = token })
+    } else {
+        TiendaPrivateApp(ctx) { accessToken = null }
+    }
+}
+
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.media.AudioManager
@@ -127,7 +140,7 @@ private fun Animated3DCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TiendaApp(ctx: Context) {
+private fun TiendaPrivateApp(ctx: Context, onSignOut: () -> Unit) {
     val sound = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
     DisposableEffect(Unit) { onDispose { sound.release() } }
     fun tapSound() { sound.startTone(ToneGenerator.TONE_PROP_BEEP, 85) }
@@ -307,6 +320,7 @@ fun TiendaApp(ctx: Context) {
                     Text("TIENDA SAN LUIS",fontWeight=FontWeight.Black,color=miningYellow,style=MaterialTheme.typography.titleLarge)
                     Text("CONTROL COMERCIAL",style=MaterialTheme.typography.labelSmall,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
                 } },
+                actions={ TextButton(onClick=onSignOut) { Text("SALIR",color=miningYellow,fontWeight=FontWeight.Bold) } },
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=coal)
             ) },
             bottomBar={ NavigationBar(containerColor=panel,contentColor=miningYellow) {
