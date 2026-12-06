@@ -45,7 +45,6 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 
-
 @Composable
 fun TiendaApp(ctx: Context) {
     var accessToken by remember { mutableStateOf<String?>(null) }
@@ -62,7 +61,6 @@ data class Line(val name: String, val unit: String, val price: Double, val qty: 
 data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "", val id: Long = System.currentTimeMillis(), val voidedAt: String = "", val voidReason: String = "")
 data class CreditPayment(val date: String, val amount: Double)
 data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "", val cancelledAt: String = "", val creditSales: List<CreditPayment> = emptyList())
-
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
