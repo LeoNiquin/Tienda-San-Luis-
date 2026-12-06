@@ -181,7 +181,6 @@ fun TiendaApp(ctx: Context) {
         var customerSearch by remember { mutableStateOf("") }
     var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var cancelAccount by remember { mutableStateOf<CreditAccount?>(null) }
-    var deleteAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(readProducts()) }
     var sales by remember { mutableStateOf(readSales()) }
@@ -569,7 +568,6 @@ fun TiendaApp(ctx: Context) {
                                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                                             Button(onClick={tapSound();paymentAccount=c;paymentAmount=""},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("ABONAR") }
                                             OutlinedButton(onClick={tapSound();cancelAccount=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("PAGAR TODO") }
-                                            OutlinedButton(onClick={tapSound();deleteAccount=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("BORRAR") }
                                         }
                                         if(c.phoneNumber.isNotBlank()) TextButton(onClick={sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
                                     }
@@ -584,7 +582,6 @@ fun TiendaApp(ctx: Context) {
                                         Text("CANCELADO · SALDO ${cash(0.0)}",fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         Text("Fecha: ${c.date} · Total: ${cash(c.total)} · Pagado: ${cash(c.paid)}",style=MaterialTheme.typography.bodySmall)
                                         c.payments.forEachIndexed { index,p -> Text("Pago ${index+1}: ${p.date} — ${cash(p.amount)}",style=MaterialTheme.typography.bodySmall) }
-                                        TextButton(onClick={deleteAccount=c},modifier=Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Eliminar del historial",color=MaterialTheme.colorScheme.error) }
                                     }
                                 }
                             }
@@ -606,13 +603,6 @@ fun TiendaApp(ctx: Context) {
                                     cancelAccount=null
                                 }) { Text("Confirmar pago total") }},
                                 dismissButton={TextButton(onClick={cancelAccount=null}) { Text("Volver") }})
-                        }
-                        if(deleteAccount!=null) {
-                            val current=deleteAccount!!
-                            AlertDialog(onDismissRequest={deleteAccount=null},title={Text("¿Eliminar este fiado?")},
-                                text={Text("Se eliminará la cuenta de ${current.customerName} por ${cash(current.total)}. Esto NO registra un pago. Úsalo solo si el fiado se ingresó por error.")},
-                                confirmButton={TextButton(onClick={storeCredits(credits.filterNot { it.id==current.id });notice="Fiado eliminado";deleteAccount=null;successSound()}) { Text("Sí, eliminar",color=MaterialTheme.colorScheme.error) }},
-                                dismissButton={TextButton(onClick={deleteAccount=null}) { Text("Volver") }})
                         }
                         if(paymentAccount!=null) {
                             val current=paymentAccount!!
