@@ -361,7 +361,7 @@ fun TiendaApp(ctx: Context) {
                         var expanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded,{expanded=!expanded}) {
                             OutlinedTextField(unit,{},readOnly=true,label={Text("Unidad / presentación")},modifier=Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(expanded,{expanded=false}) { listOf("kg","g","unidad","bolsa","botella","paquete","litro","4 kg","docena").forEach { u -> DropdownMenuItem(text={Text(u)},onClick={unit=u;expanded=false}) } }
+                            ExposedDropdownMenu(expanded,{expanded=false}) { listOf("kg","g","unidad","bolsa","bolsón","saco","botella","paquete","litro","caja","fardo","docena","media docena").forEach { u -> DropdownMenuItem(text={Text(u)},onClick={unit=u;expanded=false}) } }
                         }
                         var categoryExpanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(categoryExpanded,{categoryExpanded=!categoryExpanded}) {
@@ -446,7 +446,31 @@ fun TiendaApp(ctx: Context) {
                             OutlinedTextField(chosen?.let { "${it.name} — ${cash(products.firstOrNull { p -> p.id==it.id }?.price ?: it.price)} / ${it.unit}" } ?: "Elegir producto",{},readOnly=true,modifier=Modifier.menuAnchor().fillMaxWidth())
                             ExposedDropdownMenu(expanded,{expanded=false}) { products.forEach { p -> DropdownMenuItem(text={Text("${p.name} — ${cash(p.price)} / ${p.unit}")},onClick={chosen=p;expanded=false}) } }
                         }
-                        OutlinedTextField(qty,{qty=it},label={Text("Cantidad: 1, 0.5 (medio), 0.25 (cuarto)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(qty,{qty=it},label={Text("Cantidad (puedes usar decimales)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+                        if(chosen?.unit=="kg") {
+                            Text("Cantidades rápidas por kilo",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                listOf("¼ kilo" to "0.25","½ kilo" to "0.5","¾ kilo" to "0.75").forEach { (label,value) ->
+                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text(label) }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                listOf("1 kilo" to "1","1½ kilos" to "1.5","2 kilos" to "2").forEach { (label,value) ->
+                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text(label) }
+                                }
+                            }
+                        } else {
+                            Text("Cantidades rápidas",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                listOf("1","2","3","6").forEach { value ->
+                                    OutlinedButton(onClick={qty=value},modifier=Modifier.weight(1f)) { Text(value) }
+                                }
+                            }
+                        }
+                        val previewQty=qty.replace(",",".").toDoubleOrNull()
+                        if(chosen!=null && previewQty!=null && previewQty>0) {
+                            Text("Importe: ${cash(chosen!!.price*previewQty)}",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                        }
                         Button(onClick={ tapSound(); val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else { val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1" } },modifier=Modifier.fillMaxWidth()) { Text("Agregar a la compra") }
                         LazyColumn(Modifier.weight(1f)) { items(cart) { l -> ListItem(headlineContent={Text(l.name)},supportingContent={Text("${num(l.qty)} × ${cash(l.price)}")},trailingContent={Text(cash(l.subtotal),fontWeight=FontWeight.Bold)}) } } 
                         Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black)
