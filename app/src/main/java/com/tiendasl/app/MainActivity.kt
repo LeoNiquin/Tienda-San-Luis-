@@ -280,7 +280,7 @@ fun TiendaApp(ctx: Context) {
                     (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""),o.optString("cancelledAt",""),(0 until (o.optJSONArray("creditSales") ?: JSONArray().put(JSONObject().put("date",o.getString("date")).put("amount",o.getDouble("total")))).length()).map { j -> (o.optJSONArray("creditSales") ?: JSONArray().put(JSONObject().put("date",o.getString("date")).put("amount",o.getDouble("total")))).getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } })
             } }
             storeCredits(restoredCredits)
-            val restoredCustomers=(0 until customerArray.length()).map { i -> customerArray.getJSONObject(i).let { o -> Customer(o.getLong("id"),o.getString("name")) } }
+            val restoredCustomers=(0 until customerArray.length()).map { i -> customerArray.getJSONObject(i).let { o -> Customer(o.getLong("id"),o.getString("name"),o.optString("phoneNumber","")) } }
             storeCustomers(restoredCustomers)
             notice="Importados ${parsed.size} artículos, ${restoredCredits.size} fiados y ${restoredCustomers.size} clientes"
         }.onFailure { notice="Archivo inválido: ${it.message}" }
@@ -520,6 +520,7 @@ fun TiendaApp(ctx: Context) {
                             OutlinedButton(onClick={
                                 val clean=customerName.trim()
                                 if(clean.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido para registrar al cliente"
+                                else if(phoneNumber.filter { it.isDigit() }.length !in 9..15) notice="Ingresa un número de WhatsApp válido"
                                 else {
                                     val existing=customers.firstOrNull { it.name.trim().equals(clean,true) }
                                     val saved=Customer(existing?.id ?: System.currentTimeMillis(),clean,phoneNumber.trim())
