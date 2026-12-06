@@ -768,7 +768,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 val previewQty=qty.replace(",",".").toDoubleOrNull()
                                 Text(if(chosen!=null && previewQty!=null && previewQty>0) "Importe: ${cash(chosen!!.price*previewQty)}" else "Selecciona artículo y cantidad",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||q<=0) notice="Elige producto y cantidad válida" else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
+                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||!q.isFinite()||q<=0) notice="Elige un producto e ingresa una cantidad mayor que cero y válida." else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             if(cart.isEmpty()) {
@@ -926,7 +926,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                 confirmButton={TextButton(onClick={
                                     tapSound()
                                      val amount=paymentAmount.replace(",",".").toDoubleOrNull();val latest=credits.firstOrNull { it.id==current.id }
-                                    if(amount==null || amount<=0) notice="Ingresa un abono válido"
+                                    if(amount==null || !amount.isFinite() || amount<=0) notice="Ingresa un abono mayor que cero y válido."
                                     else if(latest==null || latest.balance<=0.009) notice="Esta deuda ya no está pendiente"
                                     else if(amount>latest.balance+0.001) notice="El abono supera la deuda pendiente"
                                     else {
