@@ -22,15 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.Worker
-import androidx.work.WorkerParameters
-import androidx.work.workDataOf
-import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -43,37 +34,6 @@ data class Sale(val date: String, val lines: List<Line>, val total: Double, val 
 data class CreditPayment(val date: String, val amount: Double)
 data class CreditAccount(val id: Long, val customerName: String, val date: String, val lines: List<Line>, val total: Double, val paid: Double, val balance: Double, val payments: List<CreditPayment> = emptyList(), val phoneNumber: String = "")
 
-
-/** Sobrescribe un único documento de Drive y omite subidas si el contenido no cambió. */
-class DriveBackupWorker(appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
-    override fun doWork(): Result {
-        val prefs = applicationContext.getSharedPreferences("tienda_san_luis", Context.MODE_PRIVATE)
-        val uriText = inputData.getString("backup_uri") ?: prefs.getString("drive_backup_uri", null) ?: return Result.failure()
-        return try {
-            val content = JSONObject()
-                .put("backupVersion", 1)
-                .put("products", JSONArray(prefs.getString("products", "[]")))
-                .put("sales", JSONArray(prefs.getString("sales", "[]")))
-                .put("credits", JSONArray(prefs.getString("credits", "[]")))
-                .toString(2)
-            val hash = MessageDigest.getInstance("SHA-256")
-                .digest(content.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-            if (hash == prefs.getString("last_drive_backup_hash", "")) return Result.success()
-
-            val output = applicationContext.contentResolver.openOutputStream(Uri.parse(uriText), "wt")
-                ?: return Result.retry()
-            output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
-            prefs.edit().putString("last_drive_backup_hash", hash)
-                .putLong("drive_backup_last_saved", System.currentTimeMillis()).apply()
-            Result.success()
-        } catch (_: SecurityException) {
-            Result.failure()
-        } catch (_: Exception) {
-            Result.retry()
-        }
-    }
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,20 +97,6 @@ fun TiendaApp(ctx: Context) {
             Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""))
         }
     }.getOrDefault(emptyList())
-    // Trabajo único y con Internet: los cambios pendientes sustituyen al trabajo anterior.
-    fun scheduleDriveBackup() {
-        val uri = prefs.getString("drive_backup_uri", null) ?: return
-        val request = OneTimeWorkRequestBuilder<DriveBackupWorker>()
-            .setInputData(workDataOf("backup_uri" to uri))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork(
-            "tienda_san_luis_drive_backup",
-            ExistingWorkPolicy.REPLACE,
-            request
-        )
-    }
-
     // Mantiene un único respaldo automático: cada guardado reemplaza el archivo anterior.
     fun writeAutomaticBackup() {
         runCatching {
@@ -169,7 +115,6 @@ fun TiendaApp(ctx: Context) {
                 temp.delete()
             }
             prefs.edit().putLong("backup_last_saved",System.currentTimeMillis()).apply()
-            scheduleDriveBackup()
         }.onFailure {
             prefs.edit().putString("backup_last_error",it.message ?: "Error de respaldo").apply()
         }
@@ -250,18 +195,6 @@ fun TiendaApp(ctx: Context) {
                 .put("payments",JSONArray().apply { c.payments.forEach { put(JSONObject().put("date",it.date).put("amount",it.amount)) } }))
         } }.toString()).apply()
         writeAutomaticBackup()
-    }
-
-    val driveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        if (uri != null) runCatching {
-            ctx.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
-            prefs.edit().putString("drive_backup_uri", uri.toString()).remove("last_drive_backup_hash").apply()
-            scheduleDriveBackup()
-            notice = "Respaldo automático conectado. Se actualizará siempre el mismo archivo."
-        }.onFailure { notice = "No se pudo conectar el respaldo: ${it.message}" }
     }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
@@ -507,26 +440,17 @@ fun TiendaApp(ctx: Context) {
                     }
                     5 -> {
                         SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓")
-                        Text("Respaldo automático en Google Drive",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        val driveConnected = !prefs.getString("drive_backup_uri", null).isNullOrBlank()
-                        Text(if(driveConnected) "Google Drive está vinculado. Las ventas, productos y fiados se guardan en el mismo archivo cuando hay Internet." else "Vincula una sola vez un archivo en Google Drive. Después, cada cambio se actualizará automáticamente en ese mismo archivo.")
-                        Button(onClick={tapSound();driveBackup.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) {
-                            Text(if(driveConnected) "Cambiar archivo de Google Drive" else "Vincular Google Drive")
-                        }
-                        if(driveConnected) {
-                            Text("✓ Respaldo conectado · Sin archivos duplicados",color=androidx.compose.ui.graphics.Color(0xFF34D399),fontWeight=FontWeight.Bold)
-                            val cloudSaved=prefs.getLong("drive_backup_last_saved",0L)
-                            Text(if(cloudSaved>0) "Última actualización en Drive: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(cloudSaved))}" else "Esperando la primera copia en Drive.")
-                        }
+                        Text("Respaldo automático en este teléfono",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        Text("La aplicación guarda automáticamente una sola copia de seguridad con tus artículos, ventas y cuentas de fiado. Cada actualización reemplaza el archivo anterior para no llenar la memoria.")
                         val backupFile=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
-                        Text(if(backupFile.exists()) "Respaldo local: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(prefs.getLong("backup_last_saved",backupFile.lastModified())))}" else "Respaldo local aún no creado")
-                        Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo local actualizado; Drive se actualizará cuando haya Internet."},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") }
+                        Text(if(backupFile.exists()) "Último respaldo: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(prefs.getLong("backup_last_saved",backupFile.lastModified())))}" else "Respaldo automático aún no creado")
+                        Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo local actualizado correctamente."},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") }
                         HorizontalDivider()
                         Text("Respaldo manual",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                         Text("Puedes exportar una copia adicional o importar un archivo para recuperar los datos en otro teléfono.")
                         OutlinedButton(onClick={tapSound();export.launch("TiendaSanLuis_respaldo.json")},modifier=Modifier.fillMaxWidth()) { Text("Exportar respaldo") }
                         OutlinedButton(onClick={tapSound();import.launch(arrayOf("application/json","text/*"))},modifier=Modifier.fillMaxWidth()) { Text("Importar respaldo") }
-                        Text("El respaldo automático en Drive reemplaza el archivo vinculado. No acumula copias. La importación manual reemplaza los datos actuales.",style=MaterialTheme.typography.bodySmall)
+                        Text("El respaldo automático conserva una sola copia local. Para recuperar los datos en otro teléfono, exporta el archivo e impórtalo allí.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
                 if(notice.isNotBlank()) Text(notice,color=MaterialTheme.colorScheme.primary)
