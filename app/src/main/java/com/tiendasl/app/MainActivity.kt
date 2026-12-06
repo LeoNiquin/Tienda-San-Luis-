@@ -231,7 +231,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var editId by remember { mutableStateOf<Long?>(null) }
     var productToDelete by remember { mutableStateOf<Product?>(null) }
     var chosen by remember { mutableStateOf<Product?>(null) }
-    var qty by remember { mutableStateOf("1") }
+    var qty by remember { mutableStateOf("0") }
     var cart by remember { mutableStateOf(listOf<Line>()) }
     var isSavingTransaction by remember { mutableStateOf(false) }
     var showClearCartDialog by remember { mutableStateOf(false) }
@@ -791,7 +791,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 val previewQty=qty.replace(",",".").toDoubleOrNull()
                                 Text(if(chosen!=null && previewQty!=null && previewQty>0) "Importe: ${cash(chosen!!.price*previewQty)}" else "Selecciona artículo y cantidad",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||!q.isFinite()||q<=0) notice="Elige un producto e ingresa una cantidad mayor que cero y válida." else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="1"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
+                                Button(onClick={successSound();val p=chosen;val q=qty.replace(",",".").toDoubleOrNull();if(p==null||q==null||!q.isFinite()||q<=0) notice="Elige un producto e ingresa una cantidad mayor que cero y válida." else {val latest=products.firstOrNull { it.id==p.id } ?: p;cart=cart+Line(latest.name,latest.unit,latest.price,q,latest.id);chosen=null;qty="0"}},enabled=chosen!=null,contentPadding=PaddingValues(horizontal=12.dp,vertical=7.dp)) { Text("AGREGAR") }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             if(cart.isEmpty()) {
@@ -843,7 +843,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                     }};productSyncScope.launch { delay(700); isSavingTransaction=false }
                                 },enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                             }
-                            if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={tapSound();cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="1";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={tapSound();showClearCartDialog=false}) { Text("Seguir revisando") }})
+                            if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={tapSound();cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="0";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={tapSound();showClearCartDialog=false}) { Text("Seguir revisando") }})
                         }
                     }
                     3 -> {
