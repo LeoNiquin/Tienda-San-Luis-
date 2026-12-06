@@ -904,7 +904,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             AlertDialog(onDismissRequest={tapSound();cancelAccount=null},title={Text("¿Pagar toda la deuda?")},
                                 text={Text("Se registrará un pago por ${cash(current.balance)} para ${current.customerName}. El saldo quedará en S/ 0.00 y la cuenta pasará al historial de cancelados.")},
                                 confirmButton={TextButton(onClick={
-                                    tapSound()
+                                    if(!isSavingTransaction){isSavingTransaction=true;tapSound()
                                      val latest=credits.firstOrNull { it.id==current.id }
                                     if(latest!=null && latest.balance>0.009) {
                                         val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date());val amount=latest.balance
@@ -914,7 +914,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         successSound()
                                     } else notice="Esta deuda ya está cancelada"
                                     cancelAccount=null
-                                }) { Text("Confirmar pago total") }},
+                                    };isSavingTransaction=false
+                                },enabled=!isSavingTransaction) { Text(if(isSavingTransaction) "GUARDANDO…" else "Confirmar pago total") }},
                                 dismissButton={TextButton(onClick={tapSound();cancelAccount=null}) { Text("Volver") }})
                         }
                         if(paymentAccount!=null) {
@@ -925,7 +926,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                     OutlinedTextField(paymentAmount,{paymentAmount=it},label={Text("Monto del abono (S/)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
                                 }},
                                 confirmButton={TextButton(onClick={
-                                    tapSound()
+                                    if(!isSavingTransaction){isSavingTransaction=true;tapSound()
                                      val amount=paymentAmount.replace(",",".").toDoubleOrNull();val latest=credits.firstOrNull { it.id==current.id }
                                     if(amount==null || !amount.isFinite() || amount<=0) notice="Ingresa un abono mayor que cero y válido."
                                     else if(latest==null || latest.balance<=0.009) notice="Esta deuda ya no está pendiente"
@@ -937,7 +938,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         if(latest.phoneNumber.isNotBlank()) sendWhatsApp(latest.phoneNumber,receiptText(date,latest.customerName,latest.lines,latest.total,if(newBalance<=0.009) "CANCELADO" else "ABONO REGISTRADO",latest.paid+amount,newBalance))
                                         paymentAccount=null;successSound()
                                     }
-                                }) { Text("Guardar abono") }},
+                                    };isSavingTransaction=false
+                                },enabled=!isSavingTransaction) { Text(if(isSavingTransaction) "GUARDANDO…" else "Guardar abono") }},
                                 dismissButton={TextButton(onClick={tapSound();paymentAccount=null}) { Text("Cancelar") }})
                         }
                     }
