@@ -1,19 +1,6 @@
 package com.tiendasl.app
 
 import android.content.Context
-import androidx.compose.runtime.*
-
-@Composable
-fun TiendaApp(ctx: Context) {
-    var accessToken by remember { mutableStateOf<String?>(null) }
-    if (accessToken == null) {
-        SupabaseAccessScreen(onLogin = { token -> accessToken = token })
-    } else {
-        TiendaPrivateApp(ctx) { accessToken = null }
-    }
-}
-
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.media.AudioManager
@@ -57,6 +44,17 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
+
+
+@Composable
+fun TiendaApp(ctx: Context) {
+    var accessToken by remember { mutableStateOf<String?>(null) }
+    if (accessToken == null) {
+        SupabaseAccessScreen(onLogin = { token -> accessToken = token })
+    } else {
+        TiendaPrivateApp(ctx) { accessToken = null }
+    }
+}
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
 data class Customer(val id: Long, val name: String, val phoneNumber: String = "")
