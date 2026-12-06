@@ -818,7 +818,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         val receipt=receiptText(date,customerName.trim(),creditLines,total,"FIADO",0.0,total)
                                         if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt)
                                         cart=emptyList();customerName="";phoneNumber="";notice="Fiado registrado. Saldo pendiente: ${cash(account.balance)}"
-                                    };productSyncScope.launch { delay(700); isSavingTransaction=false }
+                                    }};productSyncScope.launch { delay(700); isSavingTransaction=false }
                                 },enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "FIAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                             }
                             if(showClearCartDialog) AlertDialog(onDismissRequest={showClearCartDialog=false},title={Text("¿Borrar toda la boleta?")},text={Text("Se borrarán los artículos, el cliente, WhatsApp, el producto seleccionado y la cantidad. No se registrará ningún cobro ni se enviará ninguna boleta. Los clientes guardados no se eliminarán.")},confirmButton={TextButton(onClick={tapSound();cart=emptyList();customerName="";phoneNumber="";chosen=null;qty="1";showClearCartDialog=false;notice="Boleta borrada por completo. Puedes empezar de nuevo."}) { Text("Sí, borrar todo") }},dismissButton={TextButton(onClick={tapSound();showClearCartDialog=false}) { Text("Seguir revisando") }})
