@@ -516,10 +516,10 @@ fun TiendaApp(ctx: Context) {
                         if(driveConnected) {
                             Text("✓ Respaldo conectado · Sin archivos duplicados",color=androidx.compose.ui.graphics.Color(0xFF34D399),fontWeight=FontWeight.Bold)
                             val cloudSaved=prefs.getLong("drive_backup_last_saved",0L)
-                            Text(if(cloudSaved>0) "Última actualización en Drive: ${SimpleDateFormat(\"dd/MM/yyyy HH:mm\",Locale.getDefault()).format(Date(cloudSaved))}" else "Esperando la primera copia en Drive.")
+                            Text(if(cloudSaved>0) "Última actualización en Drive: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(cloudSaved))}" else "Esperando la primera copia en Drive.")
                         }
                         val backupFile=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
-                        Text(if(backupFile.exists()) "Respaldo local: ${SimpleDateFormat(\"dd/MM/yyyy HH:mm\",Locale.getDefault()).format(Date(prefs.getLong(\"backup_last_saved\",backupFile.lastModified())))}" else "Respaldo local aún no creado")
+                        Text(if(backupFile.exists()) "Respaldo local: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(prefs.getLong("backup_last_saved",backupFile.lastModified())))}" else "Respaldo local aún no creado")
                         Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo local actualizado; Drive se actualizará cuando haya Internet."},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") }
                         HorizontalDivider()
                         Text("Respaldo manual",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
