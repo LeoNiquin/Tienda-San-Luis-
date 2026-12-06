@@ -245,6 +245,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     var cloudRevision by remember { mutableLongStateOf(prefs.getLong("cloud_snapshot_revision", 0L)) }
     var cloudSnapshotInitialized by remember { mutableStateOf(false) }
     var cloudSnapshotPending by remember { mutableStateOf(prefs.getBoolean("cloud_snapshot_pending", false)) }
+    var cloudSnapshotConflict by remember { mutableStateOf(prefs.getBoolean("cloud_snapshot_conflict", false)) }
 
     fun buildCloudSnapshot(): JSONObject = JSONObject()
         .put("schemaVersion", 1)
@@ -266,6 +267,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
             .commit()
         cloudRevision = revision
         cloudSnapshotPending = false
+        cloudSnapshotConflict = false
+        prefs.edit().putBoolean("cloud_snapshot_conflict", false).commit()
         products = readProducts()
         sales = readSales()
         credits = readCredits()
@@ -291,7 +294,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     cloudSnapshotPending = true
                     prefs.edit().putBoolean("cloud_snapshot_pending", true).apply()
                     notice = if (error.message.orEmpty().contains("versión más reciente")) {
-                        "Hay cambios más recientes en la nube. No se sobrescribieron; conserva este teléfono y revisaremos el conflicto."
+                        cloudSnapshotConflict = true
+                        prefs.edit().putBoolean("cloud_snapshot_conflict", true).commit()
+                        "Hay cambios más recientes en la nube. No se sobrescribieron; revisa la sección Respaldo."
                     } else {
                         "Cambios guardados en este teléfono; pendientes de sincronizar con la nube."
                     }
@@ -329,7 +334,9 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                         cloudSnapshotPending = false
                     } else {
                         cloudSnapshotPending = true
-                        notice = "La nube tiene cambios de otra sesión. No se reemplazó ninguna información; se requiere revisar la sincronización."
+                        cloudSnapshotConflict = true
+                        prefs.edit().putBoolean("cloud_snapshot_conflict", true).commit()
+                        notice = "La nube tiene cambios de otra sesión. No se reemplazó ninguna información; revisa la sección Respaldo."
                     }
                 } else {
                     applyCloudSnapshot(cloud.payload, cloud.revision)
@@ -346,7 +353,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         }
 
         while (true) {
-            if (cloudSnapshotPending) {
+            if (cloudSnapshotPending && !cloudSnapshotConflict) {
                 cloudSnapshotMutex.withLock {
                     try {
                         val cloud = fetchStoreSnapshot(accessToken)
@@ -361,6 +368,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                         } else {
                             // No se envía una copia local sobre una revisión desconocida.
                             cloudRevision = cloud.revision
+                            cloudSnapshotConflict = true
+                            prefs.edit().putBoolean("cloud_snapshot_conflict", true).commit()
                             notice = "Se detectó una versión más nueva en la nube. Se detuvo la sobrescritura automática para proteger los datos."
                         }
                     } catch (_: Exception) {
