@@ -41,8 +41,6 @@ private fun ordersRequest(path: String, method: String = "GET", body: JSONObject
 suspend fun createPickupOrder(customer: String, phone: String, lines: JSONArray, total: Double): Long = withContext(Dispatchers.IO) {
     val normalized = phone.filter { it.isDigit() }.let { if (it.length == 9) "51$it" else it }
     require(normalized.length in 11..15) { "Ingresa un número de WhatsApp válido." }
-    val existing = ordersRequest("/rest/v1/orders?select=id,customer_name&phone_number=eq.$normalized&status=in.(pending,preparing,ready)&limit=1")
-    if (existing.isNotBlank() && existing != "[]") { val row = JSONArray(existing).getJSONObject(0); throw DuplicatePickupOrder(row.getLong("id"), row.getString("customer_name")) }
     val body = JSONObject().put("customer_name", customer.trim()).put("phone_number", normalized).put("lines", lines).put("prepared_lines", JSONArray()).put("total", total).put("status", "pending")
     try { JSONArray(ordersRequest("/rest/v1/orders", "POST", body)).getJSONObject(0).getLong("id") }
     catch (error: Exception) { if (error.message.orEmpty().contains("23505") || error.message.orEmpty().contains("duplicate", true)) throw DuplicatePickupOrder(-1, customer); throw error }
