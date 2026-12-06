@@ -510,19 +510,37 @@ fun TiendaApp(ctx: Context) {
                                 Text("CALCULADORA",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                                 Text("Venta y fiado",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value=customerName,
+                                    onValueChange={customerName=it},
+                                    label={Text("Escribir nombre del cliente")},
+                                    placeholder={Text("Nombre y apellido")},
+                                    modifier=Modifier.weight(1.15f),
+                                    singleLine=true
+                                )
                                 var customerPickerExpanded by remember { mutableStateOf(false) }
-                                ExposedDropdownMenuBox(expanded=customerPickerExpanded,onExpandedChange={customerPickerExpanded=it},modifier=Modifier.weight(1.15f)) {
-                                    OutlinedTextField(value=customerName,onValueChange={customerName=it},label={Text("Cliente")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=customerPickerExpanded)})
-                                    ExposedDropdownMenu(expanded=customerPickerExpanded,onDismissRequest={customerPickerExpanded=false}) {
-                                        customers.filter { it.name.contains(customerName,true) || customerName.isBlank() }.forEach { c ->
+                                Box(modifier=Modifier.weight(0.85f)) {
+                                    OutlinedButton(onClick={customerPickerExpanded=true},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=4.dp,vertical=12.dp)) {
+                                        Text("GUARDADOS",maxLines=1)
+                                    }
+                                    DropdownMenu(expanded=customerPickerExpanded,onDismissRequest={customerPickerExpanded=false}) {
+                                        customers.forEach { c ->
                                             DropdownMenuItem(text={Text(c.name)},onClick={customerName=c.name;phoneNumber=c.phoneNumber;customerPickerExpanded=false})
                                         }
-                                        if(customers.isEmpty()) DropdownMenuItem(text={Text("Sin clientes guardados")},onClick={customerPickerExpanded=false})
+                                        if(customers.isEmpty()) DropdownMenuItem(text={Text("No hay clientes guardados")},onClick={customerPickerExpanded=false})
                                     }
                                 }
-                                OutlinedTextField(value=phoneNumber,onValueChange={phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},label={Text("WhatsApp")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.weight(0.85f),singleLine=true)
                             }
+                            OutlinedTextField(
+                                value=phoneNumber,
+                                onValueChange={phoneNumber=it.filter { ch -> ch.isDigit() || ch==' ' || ch=='+' }},
+                                label={Text("WhatsApp")},
+                                placeholder={Text("Número de teléfono")},
+                                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
+                                modifier=Modifier.fillMaxWidth(),
+                                singleLine=true
+                            )
                             OutlinedButton(onClick={
                                 val clean=customerName.trim()
                                 if(clean.split(Regex("\\s+")).size<2) notice="Escribe nombre y apellido para registrar al cliente"
