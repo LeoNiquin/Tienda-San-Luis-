@@ -29,7 +29,7 @@ import java.util.Date
 import java.util.Locale
 
 data class Product(val id: Long, val name: String, val price: Double, val unit: String, val category: String = "Otros")
-data class Customer(val id: Long, val name: String, val phone: String = "", val canCredit: Boolean = true)
+data class Customer(val id: Long, val name: String, val phone: String = "")
 data class Line(val name: String, val unit: String, val price: Double, val qty: Double, val productId: Long? = null) { val subtotal get() = price * qty }
 data class Sale(val date: String, val lines: List<Line>, val total: Double, val customerName: String = "Cliente no especificado", val phoneNumber: String = "")
 data class CreditPayment(val date: String, val amount: Double)
@@ -98,7 +98,7 @@ fun TiendaApp(ctx: Context) {
             Sale(o.getString("date"),lines,o.getDouble("total"),o.optString("customerName","Cliente no especificado"),o.optString("phoneNumber",""))
         }
     }.getOrDefault(emptyList())
-    fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name"),it.optString("phone",""),it.optBoolean("canCredit",true)) } } }.getOrDefault(emptyList())
+    fun readCustomers(): List<Customer> = runCatching { val a=JSONArray(prefs.getString("customers","[]")); (0 until a.length()).map { i -> a.getJSONObject(i).let { Customer(it.getLong("id"),it.getString("name"),it.optString("phone","")) } } }.getOrDefault(emptyList())
     // Mantiene un único respaldo automático: cada guardado reemplaza el archivo anterior.
     fun writeAutomaticBackup() {
         runCatching {
@@ -136,7 +136,6 @@ fun TiendaApp(ctx: Context) {
     var customers by remember { mutableStateOf(readCustomers()) }
     var customerFormName by remember { mutableStateOf("") }
     var customerFormPhone by remember { mutableStateOf("") }
-    var customerCanCredit by remember { mutableStateOf(true) }
     var customerSearch by remember { mutableStateOf("") }
     var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
@@ -196,7 +195,7 @@ fun TiendaApp(ctx: Context) {
         appendLine("Saldo pendiente: ${cash(balance)}")
         appendLine("¡Gracias por su compra!")
     }
-    fun storeCustomers(v: List<Customer>) { customers=v; prefs.edit().putString("customers",JSONArray().apply { v.forEach { c -> put(JSONObject().put("id",c.id).put("name",c.name).put("phone",c.phone).put("canCredit",c.canCredit)) } }.toString()).apply(); writeAutomaticBackup() }
+    fun storeCustomers(v: List<Customer>) { customers=v; prefs.edit().putString("customers",JSONArray().apply { v.forEach { c -> put(JSONObject().put("id",c.id).put("name",c.name).put("phone",c.phone)) } }.toString()).apply(); writeAutomaticBackup() }
     fun storeCredits(v: List<CreditAccount>) {
         credits=v
         prefs.edit().putString("credits",JSONArray().apply { v.forEach { c ->
@@ -231,7 +230,7 @@ fun TiendaApp(ctx: Context) {
                     (0 until pa.length()).map { j -> pa.getJSONObject(j).let { CreditPayment(it.getString("date"),it.getDouble("amount")) } },o.optString("phoneNumber",""))
             } }
             storeCredits(restoredCredits)
-            val restoredCustomers=(0 until customerArray.length()).map { i -> customerArray.getJSONObject(i).let { o -> Customer(o.getLong("id"),o.getString("name"),o.optString("phone",""),o.optBoolean("canCredit",true)) } }
+            val restoredCustomers=(0 until customerArray.length()).map { i -> customerArray.getJSONObject(i).let { o -> Customer(o.getLong("id"),o.getString("name"),o.optString("phone","")) } }
             storeCustomers(restoredCustomers)
             notice="Importados ${parsed.size} artículos, ${restoredCredits.size} fiados y ${restoredCustomers.size} clientes"
         }.onFailure { notice="Archivo inválido: ${it.message}" }
@@ -381,8 +380,6 @@ fun TiendaApp(ctx: Context) {
                                 val paid=received.replace(",",".").toDoubleOrNull() ?: 0.0
                                 if(cart.isEmpty()) notice="Agrega productos"
                                 else if(customerName.isBlank()) notice="Escribe el nombre del cliente para registrar el fiado"
-                                else if(customers.firstOrNull { c -> if(phoneNumber.isNotBlank() && c.phone.isNotBlank()) c.phone.filter(Char::isDigit)==phoneNumber.filter(Char::isDigit) else c.name.trim().equals(customerName.trim(),ignoreCase=true) } == null) notice="Registra primero al cliente en Fiados y autoriza si puede fiar"
-                                else if(customers.firstOrNull { c -> if(phoneNumber.isNotBlank() && c.phone.isNotBlank()) c.phone.filter(Char::isDigit)==phoneNumber.filter(Char::isDigit) else c.name.trim().equals(customerName.trim(),ignoreCase=true) }?.canCredit == false) notice="Este cliente no está autorizado para comprar fiado"
                                 else if(paid<0 || paid>total) notice="El abono debe estar entre S/ 0.00 y el total"
                                 else {
                                     val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date())
@@ -414,37 +411,28 @@ fun TiendaApp(ctx: Context) {
                     3 -> { SectionBanner("VENTAS", "Revisa tus operaciones guardadas", androidx.compose.ui.graphics.Color(0xFFFF6B6B), "↗"); Text("Historial de ventas",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold); LazyColumn { items(sales) { s -> ElevatedCard(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column(Modifier.padding(12.dp)) { Text(s.date);Text("Cliente: ${s.customerName}",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Text(cash(s.total),fontWeight=FontWeight.Bold);s.lines.forEach { Text("${it.name}: ${num(it.qty)} × ${cash(it.price)}") } } } } } }
                     4 -> {
                         SectionBanner("FIADOS Y CUENTAS POR COBRAR","Controla deudas y abonos de tus clientes",androidx.compose.ui.graphics.Color(0xFFFFB74D),"S/")
-                        Text("CLIENTES Y PERMISOS PARA FIAR",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                        Text("CLIENTES",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                         OutlinedTextField(customerFormName,{customerFormName=it},label={Text("Nombre del cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         OutlinedTextField(customerFormPhone,{customerFormPhone=it.filter { ch -> ch.isDigit() || ch=='+' }.take(16)},label={Text("WhatsApp (opcional)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),modifier=Modifier.fillMaxWidth(),singleLine=true)
-                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                            Checkbox(checked=customerCanCredit,onCheckedChange={customerCanCredit=it})
-                            Text(if(customerCanCredit) "Puede fiar" else "No puede fiar",fontWeight=FontWeight.Bold,color=if(customerCanCredit) androidx.compose.ui.graphics.Color(0xFF34D399) else MaterialTheme.colorScheme.error)
-                        }
                         Button(onClick={
                             val cleanName=customerFormName.trim()
                             if(cleanName.isBlank()) notice="Escribe el nombre del cliente"
                             else {
                                 val digits=customerFormPhone.filter(Char::isDigit)
                                 val existing=customers.firstOrNull { c -> (digits.isNotBlank() && c.phone.filter(Char::isDigit)==digits) || c.name.trim().equals(cleanName,ignoreCase=true) }
-                                val updated=if(existing!=null) customers.map { if(it.id==existing.id) it.copy(name=cleanName,phone=customerFormPhone,canCredit=customerCanCredit) else it } else listOf(Customer(System.currentTimeMillis(),cleanName,customerFormPhone,customerCanCredit))+customers
+                                val updated=if(existing!=null) customers.map { if(it.id==existing.id) it.copy(name=cleanName,phone=customerFormPhone) else it } else listOf(Customer(System.currentTimeMillis(),cleanName,customerFormPhone))+customers
                                 storeCustomers(updated)
-                                notice=if(customerCanCredit) "Cliente guardado: puede fiar" else "Cliente guardado: no puede fiar"
-                                customerFormName="";customerFormPhone="";customerCanCredit=true
+                                notice="Cliente guardado"
+                                customerFormName="";customerFormPhone=""
                             }
-                        },modifier=Modifier.fillMaxWidth()) { Text("Guardar cliente y permiso") }
+                        },modifier=Modifier.fillMaxWidth()) { Text("Guardar cliente") }
                         OutlinedTextField(customerSearch,{customerSearch=it},label={Text("Buscar cliente")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         LazyColumn(Modifier.heightIn(max=230.dp)) {
                             items(customers.filter { it.name.contains(customerSearch,true) || it.phone.contains(customerSearch,true) },key={it.id}) { c ->
-                                ListItem(headlineContent={Text(c.name,fontWeight=FontWeight.Bold)},supportingContent={Text(if(c.phone.isBlank()) "Sin WhatsApp" else c.phone)},trailingContent={
-                                    Column(horizontalAlignment=androidx.compose.ui.Alignment.End) {
-                                        Text(if(c.canCredit) "PUEDE FIAR" else "NO PUEDE FIAR",color=if(c.canCredit) androidx.compose.ui.graphics.Color(0xFF34D399) else MaterialTheme.colorScheme.error,fontWeight=FontWeight.Bold)
-                                        TextButton(onClick={storeCustomers(customers.map { if(it.id==c.id) it.copy(canCredit=!it.canCredit) else it });notice=if(c.canCredit) "Permiso retirado a ${c.name}" else "Permiso concedido a ${c.name}"}) { Text(if(c.canCredit) "Bloquear" else "Autorizar") }
-                                    }
-                                })
+                                ListItem(headlineContent={Text(c.name,fontWeight=FontWeight.Bold)},supportingContent={Text(if(c.phone.isBlank()) "Sin WhatsApp" else c.phone)})
                                 HorizontalDivider()
                             }
-                            if(customers.isEmpty()) item { Text("Aún no registras clientes. Agrega aquí a las personas autorizadas.") }
+                            if(customers.isEmpty()) item { Text("Aún no registras clientes.") }
                         }
                         HorizontalDivider()
                         Text("Saldo pendiente: ${cash(credits.sumOf { it.balance })}",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
@@ -494,7 +482,7 @@ fun TiendaApp(ctx: Context) {
                     5 -> {
                         SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓")
                         Text("Respaldo automático en este teléfono",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        Text("La aplicación guarda automáticamente una sola copia de seguridad con tus artículos, ventas y cuentas de fiado. Cada actualización reemplaza el archivo anterior para no llenar la memoria.")
+                        Text("La aplicación guarda automáticamente una sola copia de seguridad con tus artículos, clientes, ventas y cuentas de fiado. Cada actualización reemplaza el archivo anterior para no llenar la memoria.")
                         val backupFile=java.io.File(ctx.filesDir,"tienda_san_luis_backup.json")
                         Text(if(backupFile.exists()) "Último respaldo: ${SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(Date(prefs.getLong("backup_last_saved",backupFile.lastModified())))}" else "Respaldo automático aún no creado")
                         Button(onClick={tapSound();writeAutomaticBackup();notice="Respaldo local actualizado correctamente."},modifier=Modifier.fillMaxWidth()) { Text("Actualizar respaldo ahora") }
