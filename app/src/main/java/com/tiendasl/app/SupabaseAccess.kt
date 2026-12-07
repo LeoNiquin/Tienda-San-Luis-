@@ -376,7 +376,8 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                         Text(if (orderSending) "REGISTRANDO PEDIDO..." else "CONFIRMAR PEDIDO")
                     }
                     Text("Al confirmar, tu pedido se registra directamente en Tienda San Luis. No necesitas abrir WhatsApp.", style = MaterialTheme.typography.bodySmall)
-                    
+                }
+
                 Text("El catálogo y los pedidos son públicos. Para administrar la tienda, utiliza el botón ACCESO de la esquina superior.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
 
             }
