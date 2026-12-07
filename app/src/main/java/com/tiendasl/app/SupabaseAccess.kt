@@ -1,5 +1,7 @@
 package com.tiendasl.app
 
+import android.content.Intent
+import android.net.Uri
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
@@ -27,6 +29,7 @@ import java.util.Locale
 private const val SUPABASE_URL = "https://jswbzmmfdktoujwpdqhu.supabase.co"
 private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_tJvkU5TCojM1x7YIVAHTNg_GOpealra"
 private const val OWNER_EMAIL = "leoniquinproducciones@gmail.com"
+private const val WHATSAPP_NUMBER = "51976246740"
 private fun publicCash(value: Double) = "S/ " + String.format(java.util.Locale.US, "%.2f", value)
 
 private fun supabaseRequest(path: String, method: String = "GET", body: JSONObject? = null, bearer: String? = null, prefer: String? = null): String {
@@ -224,6 +227,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
     var catalogLoading by remember { mutableStateOf(true) }
     var customerName by remember { mutableStateOf("") }
     var customerPhone by remember { mutableStateOf("") }
+    var orderPreparedForSend by remember { mutableStateOf(false) }
     var orderSending by remember { mutableStateOf(false) }
     val orderScope = rememberCoroutineScope()
     val cart = remember { mutableStateMapOf<Long, Int>() }
@@ -340,42 +344,60 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                         Text(publicCash(total), fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                     }
                     OutlinedTextField(value = customerName, onValueChange = { customerName = it }, label = { Text("Tu nombre completo") }, placeholder = { Text("Ej. Juan Robles") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = customerPhone, onValueChange = { customerPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16) }, label = { Text("Tu número de celular") }, placeholder = { Text("Ej. 976246740") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { orderScope.launch {
-                        orderSending = true
-                        message = ""
-                        try {
-                            val lines = JSONArray().apply {
-                                cartProducts.forEach { product ->
-                                    put(JSONObject()
-                                        .put("name", product.name)
-                                        .put("unit", product.unit)
-                                        .put("price", product.price)
-                                        .put("quantity", cart[product.id] ?: 0))
-                                }
+                    OutlinedTextField(value = customerPhone, onValueChange = { customerPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16) }, label = { Text("Tu número de WhatsApp") }, placeholder = { Text("Ej. 976246740") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        val name = customerName.trim()
+                        val phoneDigits = customerPhone.filter { it.isDigit() }
+                        if (phoneDigits.length !in 9..15) {
+                            message = "Ingresa tu número de WhatsApp para identificar tu pedido."
+                        } else {
+                            val detail = cartProducts.joinToString("\n") { product ->
+                                "• ${product.name} — ${cart[product.id]} ${product.unit} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}"
                             }
-                            val id = createPickupOrder(customerName.trim(), customerPhone, lines, total)
-                            message = "¡Gracias, ${customerName.trim()}! Tu pedido #$id quedó registrado correctamente. Te contactaremos al celular que ingresaste."
-                            cart.clear()
-                            customerName = ""
-                            customerPhone = ""
-                            if (speechReady) {
-                                speechEngine.language = Locale("es", "PE")
-                                speechEngine.setSpeechRate(0.94f)
-                                speechEngine.speak("Gracias por tu compra en Tienda San Luis. Tu pedido ha sido registrado correctamente. Te contactaremos pronto.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias")
-                            }
-                        } catch (error: DuplicatePickupOrder) {
-                            duplicateAlert.startTone(ToneGenerator.TONE_PROP_NACK, 650)
-                            message = if (error.orderId > 0) "ALERTA: Este número ya tiene el pedido #${error.orderId} a nombre de ${error.customer}. No se creó otro pedido." else "ALERTA: Este número ya tiene un pedido activo. No se creó otro pedido."
-                        } catch (error: Exception) {
-                            message = "No se pudo registrar el pedido. Verifica tu conexión e inténtalo de nuevo: ${error.message}"
-                        } finally {
-                            orderSending = false
+                            val order = "Hola, soy $name. Mi WhatsApp es $phoneDigits. Quisiera realizar este pedido en Tienda San Luis:\n\n$detail\n\nTOTAL: ${publicCash(total)}\n\nPor favor, confirmen si pueden alistar mi pedido. Gracias."
+                            val url = "https://wa.me/$WHATSAPP_NUMBER?text=${Uri.encode(order)}"
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                orderPreparedForSend = true
+                                message = "Cuando termines de enviar el mensaje en WhatsApp, vuelve aquí y confirma tu envío."
+                            }.onFailure { message = "No se pudo abrir WhatsApp: ${it.message}" }
                         }
-                    } }, enabled = customerName.isNotBlank() && customerPhone.filter { it.isDigit() }.length in 9..15 && cartProducts.isNotEmpty() && !orderSending, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (orderSending) "REGISTRANDO PEDIDO..." else "CONFIRMAR PEDIDO")
+                    }, enabled = customerName.isNotBlank() && customerPhone.filter { it.isDigit() }.length in 9..15 && cartProducts.isNotEmpty() && !orderSending, modifier = Modifier.fillMaxWidth()) {
+                        Text("ABRIR WHATSAPP PARA ENVIAR")
                     }
-                    Text("Al confirmar, tu pedido se registra directamente en Tienda San Luis. No necesitas abrir WhatsApp.", style = MaterialTheme.typography.bodySmall)
+                    if (orderPreparedForSend) {
+                        Button(onClick = { orderScope.launch {
+                            orderSending = true
+                            try {
+                                val lines = JSONArray().apply {
+                                    cartProducts.forEach { product ->
+                                        put(JSONObject().put("name", product.name).put("unit", product.unit).put("price", product.price).put("quantity", cart[product.id] ?: 0))
+                                    }
+                                }
+                                val id = createPickupOrder(customerName.trim(), customerPhone, lines, total)
+                                message = "¡Gracias! Tu pedido #$id quedó registrado. Te responderemos a la brevedad posible."
+                                orderPreparedForSend = false
+                                cart.clear()
+                                customerName = ""
+                                customerPhone = ""
+                                if (speechReady) {
+                                    speechEngine.language = Locale("es", "PE")
+                                    speechEngine.setSpeechRate(0.94f)
+                                    speechEngine.speak("Gracias por tu compra en Tienda San Luis. Hemos registrado tu pedido. Te responderemos a la brevedad posible.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias")
+                                }
+                            } catch (error: DuplicatePickupOrder) {
+                                duplicateAlert.startTone(ToneGenerator.TONE_PROP_NACK, 650)
+                                message = if (error.orderId > 0) "ALERTA: Este número ya tiene el pedido #${error.orderId} a nombre de ${error.customer}. No se creó otro pedido." else "ALERTA: Este número ya tiene un pedido activo. No se creó otro pedido."
+                            } catch (error: Exception) {
+                                message = "No se pudo registrar el pedido. Verifica tu conexión e inténtalo de nuevo: ${error.message}"
+                            } finally {
+                                orderSending = false
+                            }
+                        } }, enabled = !orderSending, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (orderSending) "REGISTRANDO..." else "YA ENVIÉ MI PEDIDO POR WHATSAPP")
+                        }
+                    }
+                    Text("Primero envía el pedido por WhatsApp. Después vuelve aquí y confirma para que aparezca en la administración.", style = MaterialTheme.typography.bodySmall)
                 }
 
                 Text("El catálogo y los pedidos son públicos. Para administrar la tienda, utiliza el botón ACCESO de la esquina superior.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
