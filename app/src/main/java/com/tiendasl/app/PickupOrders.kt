@@ -4,6 +4,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,7 +54,7 @@ private suspend fun fetchPickupOrders(token: String): List<PickupOrder> = withCo
     (0 until rows.length()).map { i -> val o = rows.getJSONObject(i); PickupOrder(o.getLong("id"), o.getString("customer_name"), o.optString("phone_number"), o.optJSONArray("lines") ?: JSONArray(), o.optJSONArray("prepared_lines") ?: JSONArray(), o.getDouble("total"), o.getString("status"), o.optString("created_at")) }
 }
 
-private suspend fun updatePickupOrder(order: PickupOrder, token: String, status: String = order.status, prepared: JSONArray = order.prepared) = withContext(Dispatchers.IO) {
+private suspend fun deletePickupOrder(orderId: Long, token: String) = withContext(Dispatchers.IO) {\n    ordersRequest("/rest/v1/orders?id=eq.$orderId", "DELETE", token = token)\n}\n\nprivate suspend fun updatePickupOrder(order: PickupOrder, token: String, status: String = order.status, prepared: JSONArray = order.prepared) = withContext(Dispatchers.IO) {
     val body = JSONObject().put("status", status).put("prepared_lines", prepared)
     ordersRequest("/rest/v1/orders?id=eq.${order.id}", "PATCH", body, token)
 }
@@ -66,7 +69,7 @@ fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> U
     LaunchedEffect(accessToken) { refresh() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("PEDIDOS PARA RECOGER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-        Text("Marca cada producto conforme lo prepares. El pedido solo pasa a venta cuando se entrega y cobra.")
+        Text("Marca cada producto conforme lo prepares. El pedido solo pasa a venta cuando se entrega y cobra. Los pedidos se actualizan automáticamente mientras esta pantalla está abierta.")
         OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !busy) { Text(if (busy) "Actualizando..." else "Actualizar pedidos") }
         if (message.isNotBlank()) Text(message)
         orders.forEach { order ->
@@ -91,6 +94,7 @@ fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> U
                     if (order.status == "pending") Button(onClick = { scope.launch { runCatching { updatePickupOrder(order, accessToken, status = "preparing") }.onSuccess { refresh() }.onFailure { message = it.message ?: "Error" } } }) { Text("Comenzar preparación") }
                     if (doneCount == order.lines.length() && order.status != "ready") Button(onClick = { scope.launch { runCatching { updatePickupOrder(order, accessToken, status = "ready") }.onSuccess { refresh() }.onFailure { message = it.message ?: "Error" } } }) { Text("Marcar listo para recoger") }
                     if (order.status == "ready") Button(onClick = { scope.launch { runCatching { updatePickupOrder(order, accessToken, status = "delivered_paid") }.onSuccess { refresh(); onOrderPaid(order) }.onFailure { message = it.message ?: "Error" } } }) { Text("Confirmar entregado y pagado") }
+                    OutlinedButton(onClick = { orderToDelete = order }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("ELIMINAR PEDIDO") }
                 }
             }
         }
