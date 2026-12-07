@@ -374,8 +374,8 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                                         put(JSONObject().put("name", product.name).put("unit", product.unit).put("price", product.price).put("quantity", cart[product.id] ?: 0))
                                     }
                                 }
-                                val id = createPickupOrder(customerName.trim(), customerPhone, lines, total)
-                                message = "¡Gracias! Tu pedido #$id quedó registrado. Te responderemos a la brevedad posible."
+                                createPickupOrder(customerName.trim(), customerPhone, lines, total)
+                                message = "¡Gracias! Tu pedido quedó registrado. Te responderemos a la brevedad posible."
                                 orderPreparedForSend = false
                                 cart.clear()
                                 customerName = ""
