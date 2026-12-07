@@ -389,6 +389,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                         Text(if (orderSending) "REGISTRANDO PEDIDO..." else "ENVIAR PEDIDO")
                     }
                     Text("Al tocar ENVIAR PEDIDO, se registra directamente en administración, escucharás la confirmación y se abrirá WhatsApp para enviar el mensaje a la tienda.", style = MaterialTheme.typography.bodySmall)
+                }
 
                 Text("El catálogo y los pedidos son públicos. Para administrar la tienda, utiliza el botón ACCESO de la esquina superior.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
 
