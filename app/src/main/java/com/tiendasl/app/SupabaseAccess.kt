@@ -381,9 +381,12 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                                 customerName = ""
                                 customerPhone = ""
                                 if (speechReady) {
-                                    speechEngine.language = Locale("es", "PE")
-                                    speechEngine.setSpeechRate(0.94f)
-                                    speechEngine.speak("Gracias por tu compra en Tienda San Luis. Hemos registrado tu pedido. Te responderemos a la brevedad posible.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias")
+                                    val preferredVoice = speechEngine.setLanguage(Locale("es", "PE"))
+                                    if (preferredVoice == TextToSpeech.LANG_MISSING_DATA || preferredVoice == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                        speechEngine.language = Locale("es")
+                                    }
+                                    speechEngine.setSpeechRate(0.92f)
+                                    speechEngine.speak("Gracias por realizar tu pedido en Tienda San Luis. Tu pedido ha sido recibido correctamente. En breve te atenderemos.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias")
                                 }
                             } catch (error: DuplicatePickupOrder) {
                                 duplicateAlert.startTone(ToneGenerator.TONE_PROP_NACK, 650)
