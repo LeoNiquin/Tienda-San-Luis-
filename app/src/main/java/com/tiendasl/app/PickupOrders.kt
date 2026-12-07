@@ -1,13 +1,14 @@
 package com.tiendasl.app
+
+import android.content.Context
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
-import android.speech.tts.TextToSpeech
-import java.util.Locale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 private const val ORDERS_SUPABASE_URL = "https://jswbzmmfdktoujwpdqhu.supabase.co"
 private const val ORDERS_SUPABASE_KEY = "sb_publishable_tJvkU5TCojM1x7YIVAHTNg_GOpealra"
@@ -54,7 +56,11 @@ private suspend fun fetchPickupOrders(token: String): List<PickupOrder> = withCo
     (0 until rows.length()).map { i -> val o = rows.getJSONObject(i); PickupOrder(o.getLong("id"), o.getString("customer_name"), o.optString("phone_number"), o.optJSONArray("lines") ?: JSONArray(), o.optJSONArray("prepared_lines") ?: JSONArray(), o.getDouble("total"), o.getString("status"), o.optString("created_at")) }
 }
 
-private suspend fun deletePickupOrder(orderId: Long, token: String) = withContext(Dispatchers.IO) {\n    ordersRequest("/rest/v1/orders?id=eq.$orderId", "DELETE", token = token)\n}\n\nprivate suspend fun updatePickupOrder(order: PickupOrder, token: String, status: String = order.status, prepared: JSONArray = order.prepared) = withContext(Dispatchers.IO) {
+private suspend fun deletePickupOrder(orderId: Long, token: String) = withContext(Dispatchers.IO) {
+    ordersRequest("/rest/v1/orders?id=eq.$orderId", "DELETE", token = token)
+}
+
+private suspend fun updatePickupOrder(order: PickupOrder, token: String, status: String = order.status, prepared: JSONArray = order.prepared) = withContext(Dispatchers.IO) {
     val body = JSONObject().put("status", status).put("prepared_lines", prepared)
     ordersRequest("/rest/v1/orders?id=eq.${order.id}", "PATCH", body, token)
 }
@@ -64,9 +70,50 @@ fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> U
     var orders by remember { mutableStateOf<List<PickupOrder>>(emptyList()) }
     var message by remember { mutableStateOf("Cargando pedidos...") }
     var busy by remember { mutableStateOf(false) }
+    var orderToDelete by remember { mutableStateOf<PickupOrder?>(null) }
+    var speechReady by remember { mutableStateOf(false) }
+    var firstLoad by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("tienda_san_luis", Context.MODE_PRIVATE) }
+    val speechEngine = remember {
+        TextToSpeech(context.applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) speechReady = true
+        }
+    }
     val scope = rememberCoroutineScope()
-    suspend fun refresh() { busy = true; runCatching { fetchPickupOrders(accessToken) }.onSuccess { orders = it; message = if (it.isEmpty()) "No hay pedidos pendientes." else "" }.onFailure { message = "No se pudieron cargar los pedidos: ${it.message}" }; busy = false }
-    LaunchedEffect(accessToken) { refresh() }
+    fun announce(text: String) {
+        if (speechReady && prefs.getBoolean("voice_enabled", true)) {
+            speechEngine.language = Locale("es", "PE")
+            speechEngine.setSpeechRate(0.94f)
+            speechEngine.speak(text, TextToSpeech.QUEUE_ADD, null, "pedido_${System.currentTimeMillis()}")
+        }
+    }
+    DisposableEffect(speechEngine) {
+        onDispose { speechEngine.stop(); speechEngine.shutdown() }
+    }
+    suspend fun refresh() {
+        busy = true
+        runCatching { fetchPickupOrders(accessToken) }.onSuccess { fresh ->
+            if (!firstLoad && prefs.getBoolean("voice_enabled", true)) {
+                val previous = orders.associateBy { it.id }
+                fresh.forEach { order ->
+                    val old = previous[order.id]
+                    if (old == null) announce("Atención. Ha llegado un nuevo pedido de ${order.customerName}. Total ${String.format(Locale.US, "%.2f", order.total)} soles.")
+                    else if (old.status != "ready" && order.status == "ready") announce("El pedido de ${order.customerName} está listo para recoger.")
+                }
+            }
+            orders = fresh
+            message = if (fresh.isEmpty()) "No hay pedidos pendientes." else ""
+            firstLoad = false
+        }.onFailure { message = "No se pudieron cargar los pedidos: ${it.message}" }
+        busy = false
+    }
+    LaunchedEffect(accessToken) {
+        firstLoad = true
+        refresh()
+        while (true) { kotlinx.coroutines.delay(15000); refresh() }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("PEDIDOS PARA RECOGER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
         Text("Marca cada producto conforme lo prepares. El pedido solo pasa a venta cuando se entrega y cobra. Los pedidos se actualizan automáticamente mientras esta pantalla está abierta.")
@@ -77,14 +124,15 @@ fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> U
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Pedido #${order.id} · ${order.customerName}", fontWeight = FontWeight.Bold)
                     Text("Celular: ${order.phone} · ${order.status}")
-                    Text("Total: S/ ${String.format(java.util.Locale.US, "%.2f", order.total)}")
+                    Text("Total: S/ ${String.format(Locale.US, "%.2f", order.total)}")
                     val checked = (0 until order.lines.length()).map { order.prepared.optBoolean(it, false) }
                     (0 until order.lines.length()).forEach { index ->
                         val line = order.lines.getJSONObject(index)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${line.optString("name")} · ${line.optString("quantity")} ${line.optString("unit")}", modifier = Modifier.weight(1f))
                             Checkbox(checked = checked[index], onCheckedChange = { value ->
-                                val updated = JSONArray(); checked.forEachIndexed { j, old -> updated.put(if (j == index) value else old) }
+                                val updated = JSONArray()
+                                checked.forEachIndexed { j, old -> updated.put(if (j == index) value else old) }
                                 scope.launch { runCatching { updatePickupOrder(order, accessToken, prepared = updated) }.onSuccess { refresh() }.onFailure { message = "No se pudo guardar la preparación: ${it.message}" } }
                             })
                         }
@@ -98,5 +146,25 @@ fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> U
                 }
             }
         }
+    }
+    if (orderToDelete != null) {
+        val target = orderToDelete!!
+        AlertDialog(
+            onDismissRequest = { orderToDelete = null },
+            title = { Text("¿Eliminar pedido #${target.id}?") },
+            text = { Text("Se eliminará definitivamente este pedido de prueba o incompleto y dejará de aparecer en Administración. Esta acción no registra una venta.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        runCatching { deletePickupOrder(target.id, accessToken) }
+                            .onSuccess { orderToDelete = null; refresh(); message = "Pedido #${target.id} eliminado." }
+                            .onFailure { message = "No se pudo eliminar el pedido: ${it.message}" }
+                        busy = false
+                    }
+                }, enabled = !busy) { Text("Sí, eliminar") }
+            },
+            dismissButton = { TextButton(onClick = { orderToDelete = null }) { Text("Cancelar") } }
+        )
     }
 }
