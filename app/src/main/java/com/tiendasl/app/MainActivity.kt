@@ -897,10 +897,26 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         } else {
                                             OutlinedButton(onClick={tapSound();saleToVoid=sale;voidReason=""},modifier=Modifier.fillMaxWidth()) { Text("ANULAR VENTA") }
                                         }
+                                        OutlinedButton(onClick={tapSound();saleToDelete=sale},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("ELIMINAR REGISTRO DE PRUEBA") }
                                     }
                                 }
                             }
                             if(sales.isEmpty()) item { Text("Todavía no hay ventas registradas.") }
+                        }
+                        if(saleToDelete!=null) {
+                            val target=saleToDelete!!
+                            AlertDialog(
+                                onDismissRequest={saleToDelete=null},
+                                title={Text("¿Eliminar este registro de venta?")},
+                                text={Text("Se quitará definitivamente del historial y del cálculo de Caja. Úsalo solo para eliminar una venta de prueba o un registro ingresado por error. Las ventas reales deben conservarse; esta acción no se puede deshacer.")},
+                                confirmButton={TextButton(onClick={
+                                    storeSales(sales.filterNot { it.id==target.id })
+                                    saleToDelete=null
+                                    notice="Registro de venta eliminado del historial y de Caja."
+                                    successSound()
+                                }) { Text("Sí, eliminar") }},
+                                dismissButton={TextButton(onClick={saleToDelete=null}) { Text("Cancelar") }}
+                            )
                         }
                         if(saleToVoid!=null) AlertDialog(
                             onDismissRequest={tapSound();saleToVoid=null},
@@ -943,6 +959,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                                             Button(onClick={tapSound();paymentAccount=c;paymentAmount=""},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("ABONAR") }
                                             OutlinedButton(onClick={tapSound();cancelAccount=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp)) { Text("PAGAR TODO") }
+                                            OutlinedButton(onClick={tapSound();creditToDelete=c},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp,vertical=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("ELIMINAR") }
                                         }
                                         if(c.phoneNumber.isNotBlank()) TextButton(onClick={tapSound();sendWhatsApp(c.phoneNumber,receiptText(c.date,c.customerName,c.lines,c.total,"FIADO · SALDO PENDIENTE",c.paid,c.balance))},modifier=Modifier.fillMaxWidth()) { Text("Enviar estado de cuenta por WhatsApp") }
                                     }
@@ -950,6 +967,18 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             }
                             if(credits.none { it.balance>0.009 }) item { Text("No hay deudas pendientes.",color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
                             if(credits.none { it.balance>0.009 }) item { Text("No hay personas con deudas pendientes.",color=androidx.compose.ui.graphics.Color(0xFF34D399)) }
+                        }
+                        if(creditToDelete!=null) {
+                            val target=creditToDelete!!
+                            AlertDialog(onDismissRequest={creditToDelete=null},title={Text("¿Eliminar este fiado?")},
+                                text={Text("Se eliminará definitivamente el registro de " + target.customerName + " por " + cash(target.total) + ". Úsalo solo para borrar un fiado de prueba o ingresado por error. También se actualizará el respaldo en la nube.")},
+                                confirmButton={TextButton(onClick={
+                                    storeCredits(credits.filterNot { it.id==target.id })
+                                    creditToDelete=null
+                                    notice="Registro de fiado eliminado."
+                                    successSound()
+                                }) { Text("Sí, eliminar") }},
+                                dismissButton={TextButton(onClick={creditToDelete=null}) { Text("Cancelar") }})
                         }
                         if(cancelAccount!=null) {
                             val current=cancelAccount!!
