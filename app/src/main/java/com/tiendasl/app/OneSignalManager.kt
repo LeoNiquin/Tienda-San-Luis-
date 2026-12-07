@@ -42,10 +42,3 @@ object OneSignalManager {
         scope.launch { runCatching { OneSignal.logout() } }
     }
 }
-
-class TiendaSanLuisApplication : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        OneSignalManager.initialize(this)
-    }
-}
