@@ -1,6 +1,5 @@
 package com.tiendasl.app
 
-import android.app.Application
 import android.content.Context
 import com.onesignal.OneSignal
 import kotlinx.coroutines.CoroutineScope
