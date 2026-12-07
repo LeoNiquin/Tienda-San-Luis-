@@ -1052,6 +1052,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                                 Animated3DCard(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Text("PERÍODO ACTUAL · "+periodLabel(currentKey),fontWeight=FontWeight.Bold,color=miningYellow)
+                                        OutlinedButton(onClick={tapSound();announce("El dinero ingresado a caja en el período actual es S/ " + String.format(Locale.US, "%.2f", periodCash) + ". Ventas al contado S/ " + String.format(Locale.US, "%.2f", periodSales) + ". Abonos de fiados S/ " + String.format(Locale.US, "%.2f", periodPayments))},modifier=Modifier.fillMaxWidth()) { Text("🔊 ESCUCHAR TOTAL DE CAJA") }
                                         Text("DINERO INGRESADO A CAJA",style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.Color(0xFFB8BEC5))
                                         Text(cash(periodCash),style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Black,color=androidx.compose.ui.graphics.Color(0xFF34D399))
                                         HorizontalDivider()
@@ -1084,6 +1085,20 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                     6 -> {
                         SectionBanner("RESPALDO", "Protege los datos de tu tienda", androidx.compose.ui.graphics.Color(0xFF34D399), "✓")
                         Text("Respaldo automático local + nube",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        ElevatedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Text("ANUNCIOS POR VOZ",fontWeight=FontWeight.Black,color=miningYellow,style=MaterialTheme.typography.titleMedium)
+                                Text("La aplicación anuncia nuevos pedidos, pedidos listos, ventas registradas y el total de Caja mientras está abierta.")
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                                    Text(if(voiceEnabled) "Voz activada" else "Voz desactivada",fontWeight=FontWeight.Bold)
+                                    Switch(checked=voiceEnabled,onCheckedChange={voiceEnabled=it;prefs.edit().putBoolean("voice_enabled",it).apply();if(!it)speechEngine.stop()})
+                                }
+                                Text("Volumen de voz")
+                                Slider(value=voiceVolume,onValueChange={voiceVolume=it;prefs.edit().putFloat("voice_volume",it).apply()},valueRange=0f..1f,enabled=voiceEnabled)
+                                OutlinedButton(onClick={announce("Hola. Este es el sistema de voz de Tienda San Luis. Los avisos están funcionando correctamente.")},enabled=voiceEnabled && voiceReady,modifier=Modifier.fillMaxWidth()) { Text("PROBAR VOZ") }
+                                if(!voiceReady) Text("Preparando voz en español del teléfono…",style=MaterialTheme.typography.bodySmall,color=androidx.compose.ui.graphics.Color(0xFFFFC46B))
+                            }
+                        }
                         Text("Cada cambio actualiza el almacenamiento local y se envía a Supabase. La nube conserva una versión numerada; una copia local antigua no puede reemplazar una versión más reciente. Al iniciar sesión en otro teléfono, los datos se recuperan desde la nube.")
                          Text(if(cloudSnapshotPending) "Estado de nube: hay cambios pendientes de sincronización." else "Estado de nube: sincronizado hasta la última revisión.")
                          if(cloudSnapshotConflict) {
