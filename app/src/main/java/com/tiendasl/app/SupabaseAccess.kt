@@ -263,7 +263,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { showAccessDialog = true }) { Text("🔒 ACCESO", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) } }
                 Text("TIENDA SAN LUIS", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                 Text("CATÁLOGO Y PEDIDOS", fontWeight = FontWeight.Bold)
-                Text("Consulta los precios, agrega tus productos al carrito y envía tu pedido por WhatsApp.")
+                Text("Consulta los precios, agrega tus productos al carrito y confirma tu pedido directamente en la tienda.")
                 if (catalogLoading) {
                     CircularProgressIndicator()
                 } else if (products.isEmpty()) {
