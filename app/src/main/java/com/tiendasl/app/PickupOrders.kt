@@ -40,7 +40,7 @@ private fun ordersRequest(path: String, method: String = "GET", body: JSONObject
 
 suspend fun createPickupOrder(customer: String, phone: String, lines: JSONArray, total: Double): Long = withContext(Dispatchers.IO) {
     val normalized = phone.filter { it.isDigit() }.let { if (it.length == 9) "51$it" else it }
-    require(normalized.length in 11..15) { "Ingresa un número de WhatsApp válido." }
+    require(normalized.length in 11..15) { "Ingresa un número de celular válido." }
     val body = JSONObject().put("customer_name", customer.trim()).put("phone_number", normalized).put("lines", lines).put("prepared_lines", JSONArray()).put("total", total).put("status", "pending")
     try { JSONArray(ordersRequest("/rest/v1/orders", "POST", body)).getJSONObject(0).getLong("id") }
     catch (error: Exception) { if (error.message.orEmpty().contains("23505") || error.message.orEmpty().contains("duplicate", true)) throw DuplicatePickupOrder(-1, customer); throw error }
@@ -73,7 +73,7 @@ fun PickupOrdersAdminScreen(accessToken: String, onOrderPaid: (PickupOrder) -> U
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Pedido #${order.id} · ${order.customerName}", fontWeight = FontWeight.Bold)
-                    Text("WhatsApp: ${order.phone} · ${order.status}")
+                    Text("Celular: ${order.phone} · ${order.status}")
                     Text("Total: S/ ${String.format(java.util.Locale.US, "%.2f", order.total)}")
                     val checked = (0 until order.lines.length()).map { order.prepared.optBoolean(it, false) }
                     (0 until order.lines.length()).forEach { index ->
