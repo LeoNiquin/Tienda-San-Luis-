@@ -52,9 +52,9 @@ import kotlinx.coroutines.sync.withLock
 fun TiendaApp(ctx: Context) {
     var accessToken by remember { mutableStateOf<String?>(null) }
     if (accessToken == null) {
-        SupabaseAccessScreen(onLogin = { token -> accessToken = token })
+        SupabaseAccessScreen(onLogin = { token -> OneSignalManager.loginAdmin(); accessToken = token })
     } else {
-        TiendaPrivateApp(ctx, accessToken!!) { accessToken = null }
+        TiendaPrivateApp(ctx, accessToken!!) { OneSignalManager.logout(); accessToken = null }
     }
 }
 
@@ -93,6 +93,7 @@ private fun writeStoreBackup(context: Context) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OneSignalManager.initialize(this)
         setContent { TiendaApp(this) }
     }
 
