@@ -346,27 +346,7 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                     OutlinedTextField(value = customerName, onValueChange = { customerName = it }, label = { Text("Tu nombre completo") }, placeholder = { Text("Ej. Juan Robles") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = customerPhone, onValueChange = { customerPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16) }, label = { Text("Tu número de WhatsApp") }, placeholder = { Text("Ej. 976246740") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(onClick = {
-                        val name = customerName.trim()
-                        val phoneDigits = customerPhone.filter { it.isDigit() }
-                        if (phoneDigits.length !in 9..15) {
-                            message = "Ingresa tu número de WhatsApp para identificar tu pedido."
-                        } else {
-                            val detail = cartProducts.joinToString("\n") { product ->
-                                "• ${product.name} — ${cart[product.id]} ${product.unit} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}"
-                            }
-                            val order = "Hola, soy $name. Mi WhatsApp es $phoneDigits. Quisiera realizar este pedido en Tienda San Luis:\n\n$detail\n\nTOTAL: ${publicCash(total)}\n\nPor favor, confirmen si pueden alistar mi pedido. Gracias."
-                            val url = "https://wa.me/$WHATSAPP_NUMBER?text=${Uri.encode(order)}"
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                orderPreparedForSend = true
-                                message = "Cuando termines de enviar el mensaje en WhatsApp, vuelve aquí y confirma tu envío."
-                            }.onFailure { message = "No se pudo abrir WhatsApp: ${it.message}" }
-                        }
-                    }, enabled = customerName.isNotBlank() && customerPhone.filter { it.isDigit() }.length in 9..15 && cartProducts.isNotEmpty() && !orderSending, modifier = Modifier.fillMaxWidth()) {
-                        Text("ABRIR WHATSAPP PARA ENVIAR")
-                    }
-                    if (orderPreparedForSend) {
-                        Button(onClick = { orderScope.launch {
+                        orderScope.launch {
                             orderSending = true
                             try {
                                 val lines = JSONArray().apply {
@@ -375,18 +355,26 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                                     }
                                 }
                                 createPickupOrder(customerName.trim(), customerPhone, lines, total)
-                                message = "¡Gracias! Tu pedido quedó registrado. Te responderemos a la brevedad posible."
-                                orderPreparedForSend = false
+                                val detail = cartProducts.joinToString("\n") { product ->
+                                    "• ${product.name} — ${cart[product.id]} ${product.unit} × ${publicCash(product.price)} = ${publicCash(product.price * (cart[product.id] ?: 0))}"
+                                }
+                                val order = "Hola, soy ${customerName.trim()}. Mi WhatsApp es ${customerPhone.filter { it.isDigit() }}. Mi pedido en Tienda San Luis es:\n\n$detail\n\nTOTAL: ${publicCash(total)}\n\nPor favor, confirmen si pueden alistarlo. Gracias."
+                                message = "¡Gracias por realizar tu pedido en Tienda San Luis! Tu pedido ha sido recibido correctamente y ya fue enviado a administración. En breve te atenderemos."
+                                if (speechReady) {
+                                    val language = speechEngine.setLanguage(Locale("es", "PE"))
+                                    if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) speechEngine.language = Locale("es")
+                                    speechEngine.setSpeechRate(0.92f)
+                                    speechEngine.speak("Gracias por realizar tu pedido en Tienda San Luis. Tu pedido ha sido recibido correctamente y ya fue enviado a administración. En breve te atenderemos.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias")
+                                }
                                 cart.clear()
                                 customerName = ""
                                 customerPhone = ""
-                                if (speechReady) {
-                                    val preferredVoice = speechEngine.setLanguage(Locale("es", "PE"))
-                                    if (preferredVoice == TextToSpeech.LANG_MISSING_DATA || preferredVoice == TextToSpeech.LANG_NOT_SUPPORTED) {
-                                        speechEngine.language = Locale("es")
-                                    }
-                                    speechEngine.setSpeechRate(0.92f)
-                                    speechEngine.speak("Gracias por realizar tu pedido en Tienda San Luis. Tu pedido ha sido recibido correctamente. En breve te atenderemos.", TextToSpeech.QUEUE_FLUSH, null, "tienda_san_luis_gracias")
+                                orderPreparedForSend = false
+                                runCatching {
+                                    val url = "https://wa.me/$WHATSAPP_NUMBER?text=${Uri.encode(order)}"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }.onFailure {
+                                    message = "Tu pedido ya quedó registrado en administración. No se pudo abrir WhatsApp; puedes comunicarte directamente con la tienda."
                                 }
                             } catch (error: DuplicatePickupOrder) {
                                 duplicateAlert.startTone(ToneGenerator.TONE_PROP_NACK, 650)
@@ -396,12 +384,11 @@ fun SupabaseAccessScreen(onLogin: (String) -> Unit) {
                             } finally {
                                 orderSending = false
                             }
-                        } }, enabled = !orderSending, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (orderSending) "REGISTRANDO..." else "YA ENVIÉ MI PEDIDO POR WHATSAPP")
                         }
+                    }, enabled = customerName.isNotBlank() && customerPhone.filter { it.isDigit() }.length in 9..15 && cartProducts.isNotEmpty() && !orderSending, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (orderSending) "REGISTRANDO PEDIDO..." else "ENVIAR PEDIDO")
                     }
-                    Text("Primero envía el pedido por WhatsApp. Después vuelve aquí y confirma para que aparezca en la administración.", style = MaterialTheme.typography.bodySmall)
-                }
+                    Text("Al tocar ENVIAR PEDIDO, se registra directamente en administración, escucharás la confirmación y se abrirá WhatsApp para enviar el mensaje a la tienda.", style = MaterialTheme.typography.bodySmall)
 
                 Text("El catálogo y los pedidos son públicos. Para administrar la tienda, utiliza el botón ACCESO de la esquina superior.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
 
