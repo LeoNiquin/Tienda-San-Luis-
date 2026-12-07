@@ -25,7 +25,7 @@ private const val ORDERS_SUPABASE_KEY = "sb_publishable_tJvkU5TCojM1x7YIVAHTNg_G
 data class PickupOrder(val id: Long, val customerName: String, val phone: String, val lines: JSONArray, val prepared: JSONArray, val total: Double, val status: String, val createdAt: String)
 class DuplicatePickupOrder(val orderId: Long, val customer: String) : Exception("Este cliente ya tiene un pedido activo.")
 
-private fun ordersRequest(path: String, method: String = "GET", body: JSONObject? = null, token: String? = null): String {
+private fun ordersRequest(path: String, method: String = "GET", body: JSONObject? = null, token: String? = null, prefer: String? = null): String {
     val connection = URL("$ORDERS_SUPABASE_URL$path").openConnection() as HttpURLConnection
     try {
         connection.requestMethod = method
@@ -34,7 +34,7 @@ private fun ordersRequest(path: String, method: String = "GET", body: JSONObject
         connection.setRequestProperty("apikey", ORDERS_SUPABASE_KEY)
         connection.setRequestProperty("Accept", "application/json")
         if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-        if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.setRequestProperty("Prefer", "return=representation"); connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) } }
+        if (body != null) { connection.doOutput = true; connection.setRequestProperty("Content-Type", "application/json"); connection.setRequestProperty("Prefer", prefer ?: "return=representation"); connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) } }
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -43,11 +43,11 @@ private fun ordersRequest(path: String, method: String = "GET", body: JSONObject
     } finally { connection.disconnect() }
 }
 
-suspend fun createPickupOrder(customer: String, phone: String, lines: JSONArray, total: Double): Long = withContext(Dispatchers.IO) {
+suspend fun createPickupOrder(customer: String, phone: String, lines: JSONArray, total: Double): Unit = withContext(Dispatchers.IO) {
     val normalized = phone.filter { it.isDigit() }.let { if (it.length == 9) "51$it" else it }
     require(normalized.length in 11..15) { "Ingresa un número de celular válido." }
     val body = JSONObject().put("customer_name", customer.trim()).put("phone_number", normalized).put("lines", lines).put("prepared_lines", JSONArray()).put("total", total).put("status", "pending")
-    try { JSONArray(ordersRequest("/rest/v1/orders", "POST", body)).getJSONObject(0).getLong("id") }
+    try { ordersRequest("/rest/v1/orders", "POST", body, prefer = "return=minimal"); Unit }
     catch (error: Exception) { if (error.message.orEmpty().contains("23505") || error.message.orEmpty().contains("duplicate", true)) throw DuplicatePickupOrder(-1, customer); throw error }
 }
 
