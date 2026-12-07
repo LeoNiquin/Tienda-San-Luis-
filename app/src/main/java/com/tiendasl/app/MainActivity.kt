@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.speech.tts.TextToSpeech
+import android.os.Bundle
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -175,6 +177,19 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
     fun tapSound() { sound.startTone(ToneGenerator.TONE_PROP_BEEP, 85) }
     fun successSound() { sound.startTone(ToneGenerator.TONE_PROP_ACK, 150) }
     val prefs = remember { ctx.getSharedPreferences("tienda_san_luis", Context.MODE_PRIVATE) }
+    var voiceEnabled by remember { mutableStateOf(prefs.getBoolean("voice_enabled", true)) }
+    var voiceVolume by remember { mutableFloatStateOf(prefs.getFloat("voice_volume", 0.85f)) }
+    var voiceReady by remember { mutableStateOf(false) }
+    val speechEngine = remember { TextToSpeech(ctx.applicationContext) { status -> if (status == TextToSpeech.SUCCESS) voiceReady = true } }
+    DisposableEffect(speechEngine) { onDispose { speechEngine.stop(); speechEngine.shutdown() } }
+    fun announce(text: String) {
+        if (voiceEnabled && voiceReady) {
+            speechEngine.language = Locale("es", "PE")
+            speechEngine.setSpeechRate(0.94f)
+            val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, voiceVolume) }
+            speechEngine.speak(text, TextToSpeech.QUEUE_ADD, params, "tienda_san_luis_" + System.currentTimeMillis())
+        }
+    }
     fun readProducts(): List<Product> = runCatching {
         val a = JSONArray(prefs.getString("products", "[]"))
         (0 until a.length()).map { i -> a.getJSONObject(i).let { Product(it.getLong("id"), it.getString("name"), it.getDouble("price"), it.getString("unit"), it.optString("category", "Otros")) } }
@@ -210,6 +225,8 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         var customerSearch by remember { mutableStateOf("") }
     var paymentAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var saleToVoid by remember { mutableStateOf<Sale?>(null) }
+    var saleToDelete by remember { mutableStateOf<Sale?>(null) }
+    var creditToDelete by remember { mutableStateOf<CreditAccount?>(null) }
     var voidReason by remember { mutableStateOf("") }
     var cancelAccount by remember { mutableStateOf<CreditAccount?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
@@ -420,7 +437,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
         writeAutomaticBackup()
         enqueueCloudSnapshot()
     }
-    fun storeSales(v: List<Sale>) { sales=v; val pending=(pendingSaleIds + v.map { it.id }).toSet(); pendingSaleIds=pending; prefs.edit().putString("pending_sales_sync",JSONArray().apply { pending.forEach { put(it) } }.toString()).putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("sourceOrderId",s.sourceOrderId).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup(); enqueueCloudSnapshot() }
+    fun storeSales(v: List<Sale>) { sales=v; val pending=(pendingSaleIds.filter { id -> v.any { it.id==id } } + v.map { it.id }).toSet(); pendingSaleIds=pending; prefs.edit().putString("pending_sales_sync",JSONArray().apply { pending.forEach { put(it) } }.toString()).putString("sales", JSONArray().apply { v.forEach { s -> put(JSONObject().put("id",s.id).put("date",s.date).put("customerName",s.customerName).put("phoneNumber",s.phoneNumber).put("total",s.total).put("voidedAt",s.voidedAt).put("voidReason",s.voidReason).put("sourceOrderId",s.sourceOrderId).put("lines",JSONArray().apply { s.lines.forEach { put(JSONObject().put("name",it.name).put("unit",it.unit).put("price",it.price).put("qty",it.qty)) } })) } }.toString()).apply(); writeAutomaticBackup(); enqueueCloudSnapshot() }
     fun sendWhatsApp(phone: String, message: String) {
         val digits=phone.filter { it.isDigit() }
         val international=when { digits.length==9 -> "51$digits"; digits.startsWith("51") -> digits; else -> digits }
@@ -835,7 +852,7 @@ private fun TiendaPrivateApp(ctx: Context, accessToken: String, onSignOut: () ->
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             Text("TOTAL: ${cash(total)}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Button(onClick={if(!isSavingTransaction){isSavingTransaction=true;successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""};productSyncScope.launch { delay(700); isSavingTransaction=false }}},enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
+                                Button(onClick={if(!isSavingTransaction){isSavingTransaction=true;successSound();if(cart.isEmpty()) notice="Agrega productos" else {val date=SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).apply { timeZone=TimeZone.getTimeZone("America/Lima") }.format(Date());val client=customerName.trim().ifBlank {"Cliente no especificado"};val receipt=receiptText(date,client,cart,total,"PAGADO",total,0.0);storeSales(listOf(Sale(date,cart,total,client,phoneNumber))+sales);announce("Venta registrada correctamente. Total de la venta: S/ " + String.format(Locale.US, "%.2f", total));if(phoneNumber.isNotBlank()) sendWhatsApp(phoneNumber,receipt) else notice="Venta guardada. Agrega un WhatsApp para enviar la boleta.";cart=emptyList();customerName="";phoneNumber=""};productSyncScope.launch { delay(700); isSavingTransaction=false }}},enabled=cart.isNotEmpty() && !isSavingTransaction,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) { Text(if(isSavingTransaction) "GUARDANDO…" else "PAGAR Y ENVIAR",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold) }
                                 OutlinedButton(onClick={
                                     if(!isSavingTransaction){isSavingTransaction=true;tapSound()
                                     if(cart.isEmpty()) notice="Agrega productos"
